@@ -1,0 +1,8 @@
+{
+  "uuid": "padnook@padnook.app",
+  "name": "PadNook",
+  "description": "Lets PadNook (macro pad for phones and tablets) press keys, move windows and take screenshots on GNOME. Installed and updated by PadNook.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "version": 1,
+  "url": "https://github.com/AgaresFX/PadNook"
+}

@@ -1,0 +1,9 @@
+Third-party software
+--------------------
+PadNook is built with these open source libraries (MIT or Apache-2.0 licensed):
+tokio, axum, tower, serde, serde_json, tao, wry, tray-icon, muda, rfd, qrcode, rand, sha2,
+pbkdf2, hmac, base64, hex, regex, chrono, reqwest, rustls, tokio-tungstenite, futures,
+rust-embed, mime_guess, parking_lot, urlencoding, image, dirs, if-addrs, notify-rust,
+sys-locale, arboard, windows-rs.
+The webapp uses React (MIT).
+Weather data: Open-Meteo (open-meteo.com, CC BY 4.0).

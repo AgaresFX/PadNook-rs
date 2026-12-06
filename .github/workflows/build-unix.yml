@@ -1,0 +1,41 @@
+name: Build macOS and Linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build .deb
+        run: |
+          chmod +x build-linux.sh
+          ./build-linux.sh --deps
+      - name: Unit tests
+        run: RUSTUP_TOOLCHAIN=stable cargo test --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: padnook-rs-linux
+          path: dist/*.deb
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build app
+        run: |
+          chmod +x build-mac.sh
+          ./build-mac.sh
+      - name: Unit tests
+        run: RUSTUP_TOOLCHAIN=stable cargo test --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: padnook-rs-mac
+          path: dist/PadNook-rs-mac.zip
