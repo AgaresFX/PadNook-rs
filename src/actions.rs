@@ -165,7 +165,8 @@ async fn run(app: &Arc<App>, kind: &str, a: &Value, ctx: &Ctx) -> AResult<()> {
         "sound" => Err(tr!("La soundboard non è ancora disponibile in questa versione")),
         "twitch" => crate::live::twitch_action::run(app, a).await,
         "streamlabs" => app.streamlabs.action(&app.templating, a).await,
-        "discord" | "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
+        "discord" => app.discord.run_action(a).await,
+        "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
         _ => Err(tr!("Azione non supportata: {0}", kind)),
     }
 }

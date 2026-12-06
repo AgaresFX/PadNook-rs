@@ -14,6 +14,7 @@ use crate::live::conditions::Conditions;
 use crate::live::http::{HttpEngine, HttpPoller};
 use crate::live::obs::ObsClient;
 use crate::live::slider::SliderControl;
+use crate::live::discord::Discord;
 use crate::live::slobs::Slobs;
 use crate::live::streamlabs::Streamlabs;
 use crate::live::twitch::Twitch;
@@ -38,6 +39,7 @@ pub struct App {
     pub twitch: Arc<Twitch>,
     pub slobs: Arc<Slobs>,
     pub streamlabs: Arc<Streamlabs>,
+    pub discord: Arc<Discord>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -64,6 +66,7 @@ impl App {
         let twitch = Twitch::new(config.clone(), secrets.clone(), live.clone());
         let slobs = Slobs::new(config.clone(), secrets.clone(), live.clone());
         let streamlabs = Streamlabs::new(config.clone(), secrets.clone(), live.clone());
+        let discord = Discord::new(config.clone(), secrets.clone(), live.clone());
         let sliders = SliderControl::new(live.clone());
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
@@ -85,6 +88,7 @@ impl App {
             twitch,
             slobs,
             streamlabs,
+            discord,
             sliders,
             conditions,
             automations: AutomationEngine::new(),
@@ -159,6 +163,7 @@ impl App {
         self.twitch.start();
         self.slobs.start();
         self.streamlabs.start();
+        self.discord.start();
         self.automations.start(self);
     }
 

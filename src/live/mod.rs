@@ -5,6 +5,7 @@
 pub mod appvol;
 pub mod automations;
 pub mod conditions;
+pub mod discord;
 pub mod events;
 pub mod http;
 pub mod obs;

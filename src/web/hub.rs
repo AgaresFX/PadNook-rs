@@ -512,7 +512,25 @@ impl Hub {
             }
             "edit.plugins.reload" | "edit.plugins.openFolder" | "edit.soundpad.cablePage" | "edit.lightroom.openFolder" => {}
             "edit.plugins.restart" | "edit.plugins.settings" | "edit.plugins.enable" => s.send(json!({ "t": "plugins.done", "rid": rid })),
-            "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": Value::Null })),
+            "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() })),
+            "edit.discord.set" => {
+                app.discord.update_settings(msg.bool_("enabled").unwrap_or(true), msg.s("clientId").unwrap_or(""), msg.s("secret")).map_err(invalid)?;
+                s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() }));
+            }
+            "edit.discord.logout" => {
+                app.discord.logout();
+                s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() }));
+            }
+            "edit.discord.login" => {
+                // The user has up to 2 minutes to confirm in Discord: answer later, off the receive loop.
+                let (app, s, rid) = (app.clone(), s.clone(), rid.map(str::to_string));
+                tokio::spawn(async move {
+                    match app.discord.login().await {
+                        Ok(()) => s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() })),
+                        Err(e) => s.error(rid.as_deref(), "invalid", e),
+                    }
+                });
+            }
             "edit.lightroom.info" => s.send(json!({ "t": "lightroom.info", "rid": rid, "lightroom": Value::Null })),
             "edit.lightroom.presets" => s.send(json!({ "t": "lightroom.presets", "rid": rid, "presets": [] })),
             _ if is_deferred(t) => return Err(unavailable()),
@@ -655,7 +673,8 @@ impl Hub {
         msg["twitch"] = app.twitch.info();
         msg["slobs"] = app.slobs.info().await;
         msg["streamlabs"] = app.streamlabs.info();
-        for k in ["lightroom", "discord"] {
+        msg["discord"] = app.discord.info();
+        for k in ["lightroom"] {
             msg[k] = Value::Null;
         }
         msg
@@ -922,7 +941,7 @@ impl Hub {
 }
 
 fn is_deferred(t: &str) -> bool {
-    ["edit.discord.", "edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
+    ["edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
         .iter()
         .any(|p| t.starts_with(p))
 }
