@@ -8,6 +8,7 @@ pub mod conditions;
 pub mod discord;
 pub mod events;
 pub mod http;
+pub mod lightroom;
 pub mod obs;
 pub mod slider;
 pub mod slobs;

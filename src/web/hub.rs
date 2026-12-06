@@ -510,7 +510,7 @@ impl Hub {
                 let results = app.twitch.search_categories(q).await.map_err(invalid)?;
                 s.send(json!({ "t": "twitch.categories", "rid": rid, "results": results }));
             }
-            "edit.plugins.reload" | "edit.plugins.openFolder" | "edit.soundpad.cablePage" | "edit.lightroom.openFolder" => {}
+            "edit.plugins.reload" | "edit.plugins.openFolder" | "edit.soundpad.cablePage" => {}
             "edit.plugins.restart" | "edit.plugins.settings" | "edit.plugins.enable" => s.send(json!({ "t": "plugins.done", "rid": rid })),
             "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() })),
             "edit.discord.set" => {
@@ -531,8 +531,21 @@ impl Hub {
                     }
                 });
             }
-            "edit.lightroom.info" => s.send(json!({ "t": "lightroom.info", "rid": rid, "lightroom": Value::Null })),
-            "edit.lightroom.presets" => s.send(json!({ "t": "lightroom.presets", "rid": rid, "presets": [] })),
+            "edit.lightroom.info" => s.send(json!({ "t": "lightroom.info", "rid": rid, "lightroom": app.lightroom.info() })),
+            "edit.lightroom.install" => {
+                tokio::task::spawn_blocking(crate::live::lightroom::install_plugin).await.map_err(|_| invalid(tr!("Errore interno del server")))?.map_err(invalid)?;
+                s.send(json!({ "t": "lightroom.info", "rid": rid, "lightroom": app.lightroom.info() }));
+            }
+            "edit.lightroom.openFolder" => {
+                let dir = crate::live::lightroom::plugin_folder();
+                let folder = if dir.is_dir() { dir } else { dir.parent().map(|p| p.to_path_buf()).unwrap_or(dir) };
+                let _ = std::fs::create_dir_all(&folder);
+                let _ = platform::launch(&folder.to_string_lossy(), None, None);
+            }
+            "edit.lightroom.presets" => {
+                let names = app.lightroom.presets().await.map_err(invalid)?;
+                s.send(json!({ "t": "lightroom.presets", "rid": rid, "presets": names }));
+            }
             _ if is_deferred(t) => return Err(unavailable()),
             _ => return Err(("unknown".into(), tr!("Messaggio sconosciuto: {0}", t))),
         }
@@ -674,9 +687,7 @@ impl Hub {
         msg["slobs"] = app.slobs.info().await;
         msg["streamlabs"] = app.streamlabs.info();
         msg["discord"] = app.discord.info();
-        for k in ["lightroom"] {
-            msg[k] = Value::Null;
-        }
+        msg["lightroom"] = app.lightroom.info();
         msg
     }
 
@@ -941,7 +952,7 @@ impl Hub {
 }
 
 fn is_deferred(t: &str) -> bool {
-    ["edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
+    ["edit.soundpad.", "edit.sound.", "edit.plugins."]
         .iter()
         .any(|p| t.starts_with(p))
 }

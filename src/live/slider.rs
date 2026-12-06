@@ -3,6 +3,7 @@
 //! values arrive faster than some targets can apply them, so each target applies only the latest
 //! value and drops the ones in between.
 
+use super::lightroom::{Lightroom, check_param};
 use super::{LiveService, brightness_value, v, volume_value};
 use crate::platform::{self, audio};
 use crate::util::JsonExt;
@@ -16,6 +17,7 @@ pub type OnError = Arc<dyn Fn(String) + Send + Sync>;
 
 pub struct SliderControl {
     live: Arc<LiveService>,
+    lightroom: Arc<Lightroom>,
     pending: Mutex<HashMap<String, (Value, f64, OnError)>>,
     busy: Mutex<HashSet<String>>,
     mute_gate: Mutex<()>,
@@ -47,8 +49,8 @@ pub fn device_value(id: &str) -> Value {
 }
 
 impl SliderControl {
-    pub fn new(live: Arc<LiveService>) -> Arc<Self> {
-        Arc::new(Self { live, pending: Mutex::new(HashMap::new()), busy: Mutex::new(HashSet::new()), mute_gate: Mutex::new(()) })
+    pub fn new(live: Arc<LiveService>, lightroom: Arc<Lightroom>) -> Arc<Self> {
+        Arc::new(Self { live, lightroom, pending: Mutex::new(HashMap::new()), busy: Mutex::new(HashSet::new()), mute_gate: Mutex::new(()) })
     }
 
     /// Sets the target to value (0..100). Errors are reported through on_error.
@@ -85,7 +87,9 @@ impl SliderControl {
     fn apply(&self, cfg: &Value, exact: f64) -> Result<Value, String> {
         let target = cfg.s("target").unwrap_or("vol");
         if target == "lightroom" {
-            return Err(tr!("Lightroom non disponibile"));
+            let result = self.lightroom.set_percent(check_param(cfg.s("param"))?, exact)?;
+            std::thread::sleep(std::time::Duration::from_millis(40)); // at most ~25 updates/s: Lightroom re-renders the photo at every change
+            return Ok(result);
         }
         let value = exact.round() as i32;
         let level = value as f32 / 100.0;
@@ -150,6 +154,11 @@ impl SliderControl {
                     None => self.live.app_volumes.set_pending(app, None, true)?,
                 };
                 self.live.publish(source, val);
+                Ok(true)
+            }
+            "lightroom" => {
+                // Tap on a Lightroom slider: back to the default value.
+                self.lightroom.send(&format!("reset	{}", check_param(cfg.s("param"))?))?;
                 Ok(true)
             }
             _ => Ok(false),
