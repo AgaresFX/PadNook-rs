@@ -9,7 +9,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Build .deb
         run: |
@@ -17,15 +17,15 @@ jobs:
           ./build-linux.sh --deps
       - name: Unit tests
         run: RUSTUP_TOOLCHAIN=stable cargo test --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: padnook-rs-linux
           path: dist/*.deb
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -35,7 +35,7 @@ jobs:
           ./build-mac.sh
       - name: Unit tests
         run: RUSTUP_TOOLCHAIN=stable cargo test --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: padnook-rs-mac
           path: dist/PadNook-rs-mac.zip
