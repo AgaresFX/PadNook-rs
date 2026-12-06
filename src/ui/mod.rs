@@ -27,6 +27,14 @@ pub enum UiEvent {
     Connections(usize),
     DevicesChanged,
     Toast(String, String),
+    /// Another PadNook (installer, updater) asked this one to exit.
+    Quit,
+    UpdateAvailable(crate::core::updater::ReleaseInfo),
+    /// The new version is in place: start it and exit.
+    #[allow(dead_code)]
+    Restart(std::path::PathBuf, String),
+    UpdateFailed(String),
+    UpToDate,
 }
 
 static PROXY: OnceLock<Mutex<EventLoopProxy<UiEvent>>> = OnceLock::new();
@@ -90,6 +98,8 @@ struct MenuIds {
     data: MenuItem,
     langs: Vec<(CheckMenuItem, &'static str)>,
     legal: MenuItem,
+    update: MenuItem,
+    check: MenuItem,
     quit: MenuItem,
 }
 
@@ -120,6 +130,7 @@ pub fn run(app: Arc<App>, start_error: Option<String>, show_info: bool, open_edi
         app.hub.connections_changed.subscribe(|n| post(UiEvent::Connections(*n)));
         app.security.devices_changed.subscribe(|_| post(UiEvent::DevicesChanged));
         app.pairing.tray_code_consumed.subscribe(|_| post(UiEvent::InfoPaired));
+        app.updater.update_available.subscribe(|info| post(UiEvent::UpdateAvailable(info.clone())));
         let config = app.config.clone();
         app.live.state.timer_finished.subscribe(move |done| {
             if done.pc {
@@ -198,14 +209,25 @@ impl Ui {
             langs.push((item, code));
         }
         let legal = MenuItem::new(tr!("Licenza e crediti…"), true, None);
+        let available = self.app.updater.available();
+        let update = MenuItem::new(
+            available.as_ref().map(|i| tr!("Aggiorna alla versione {0}…", i.version)).unwrap_or_default(),
+            true,
+            None,
+        );
+        let check = MenuItem::new(tr!("Cerca aggiornamenti"), true, None);
         let quit = MenuItem::new(tr!("Esci"), true, None);
         let sep = PredefinedMenuItem::separator;
         let _ = menu.append_items(&[&show, &editor, &sep(), &devices, &sep(), &autostart]);
         if platform::firewall_needed() {
             let _ = menu.append(&firewall);
         }
-        let _ = menu.append_items(&[&data, &sep(), &language, &legal, &sep(), &quit]);
-        (menu, MenuIds { show, editor, devices, revoke, autostart, firewall, data, langs, legal, quit })
+        let _ = menu.append_items(&[&data, &sep(), &language, &legal]);
+        if available.is_some() {
+            let _ = menu.append(&update);
+        }
+        let _ = menu.append_items(&[&check, &sep(), &quit]);
+        (menu, MenuIds { show, editor, devices, revoke, autostart, firewall, data, langs, legal, update, check, quit })
     }
 
     fn fill_devices(&self, sub: &Submenu) -> Vec<(tray_icon::menu::MenuId, String, String)> {
@@ -294,6 +316,33 @@ impl Ui {
             }
             UiEvent::DevicesChanged => self.rebuild_menu(),
             UiEvent::Toast(t, b) => toast(&t, &b),
+            UiEvent::Quit => {
+                self.app.flush_all();
+                std::process::exit(0);
+            }
+            UiEvent::UpdateAvailable(info) => {
+                toast("PadNook", &tr!("È disponibile la versione {0}: aggiornala dal menu dell'icona.", info.version));
+                self.rebuild_menu();
+            }
+            UiEvent::UpToDate => {
+                rfd::MessageDialog::new()
+                    .set_title("PadNook")
+                    .set_description(tr!("Hai già l'ultima versione ({0}).", env!("CARGO_PKG_VERSION")))
+                    .set_level(rfd::MessageLevel::Info)
+                    .show();
+            }
+            UiEvent::UpdateFailed(e) => {
+                rfd::MessageDialog::new().set_title("PadNook").set_description(tr!("Aggiornamento non riuscito:\n{0}", e)).set_level(rfd::MessageLevel::Error).show();
+            }
+            UiEvent::Restart(exe, version) => {
+                self.app.flush_all();
+                let started = std::process::Command::new(&exe).args(["--restart", "--updated", &version]).current_dir(exe.parent().unwrap_or(std::path::Path::new("."))).spawn();
+                if let Err(e) = started {
+                    log_error!("Unable to start the new version: {e}");
+                    return;
+                }
+                std::process::exit(0);
+            }
         }
     }
 
@@ -314,6 +363,17 @@ impl Ui {
             open_url(&self.app.paths.root.to_string_lossy());
         } else if id == ids.legal.id() {
             self.show_legal();
+        } else if id == ids.update.id() {
+            self.install_update();
+        } else if id == ids.check.id() {
+            let updater = self.app.updater.clone();
+            crate::core::updater::spawn(async move {
+                match updater.check(true).await {
+                    Ok(Some(info)) => post(UiEvent::UpdateAvailable(info)),
+                    Ok(None) => post(UiEvent::UpToDate),
+                    Err(e) => post(UiEvent::UpdateFailed(e)),
+                }
+            });
         } else if id == ids.quit.id() {
             self.app.flush_all();
             std::process::exit(0);
@@ -384,6 +444,37 @@ impl Ui {
                 open_url(&format!("http://localhost:{port}/"));
             }
         }
+    }
+
+    fn install_update(&mut self) {
+        let Some(info) = self.app.updater.available() else { return };
+        let notes: String = info.notes.chars().take(1500).collect();
+        let windows_install = cfg!(windows) && crate::install::is_installed_copy();
+        let question = if windows_install {
+            tr!("Installare PadNook {0}? PadNook si riavvierà da solo.", info.version)
+        } else {
+            tr!("Aprire la pagina di PadNook {0} per scaricarla?", info.version)
+        };
+        let yes = rfd::MessageDialog::new()
+            .set_title("PadNook")
+            .set_description(format!("{question}\n\n{notes}"))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .set_level(rfd::MessageLevel::Info)
+            .show();
+        if yes != rfd::MessageDialogResult::Yes {
+            return;
+        }
+        if !windows_install {
+            open_url(&info.page_url);
+            return;
+        }
+        #[cfg(windows)]
+        crate::core::updater::spawn(async move {
+            match crate::core::updater::download_and_swap(&info).await {
+                Ok(exe) => post(UiEvent::Restart(exe, info.version.clone())),
+                Err(e) => post(UiEvent::UpdateFailed(e)),
+            }
+        });
     }
 
     fn show_legal(&self) {

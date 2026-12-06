@@ -214,6 +214,20 @@ impl SingleInstance {
         UnixListener::bind(dir).ok().map(|listener| Self { listener })
     }
 
+    /// After an update the new copy may start while the old one is closing: wait for it.
+    pub fn acquire_wait(timeout: Duration) -> Option<Self> {
+        let end = std::time::Instant::now() + timeout;
+        loop {
+            if UnixStream::connect(socket_path()).is_err() || std::time::Instant::now() > end {
+                return Self::acquire();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Exit requests only exist on Windows (installer, updater).
+    pub fn on_exit_request(&self, _f: impl Fn() + Send + 'static) {}
+
     /// Calls f each time a second copy is started.
     pub fn on_show_request(&self, f: impl Fn() + Send + 'static) {
         let Ok(listener) = self.listener.try_clone() else { return };

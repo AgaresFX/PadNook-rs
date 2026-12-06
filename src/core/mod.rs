@@ -10,3 +10,4 @@ pub mod security;
 pub mod templating;
 pub mod themes;
 pub mod toggles;
+pub mod updater;

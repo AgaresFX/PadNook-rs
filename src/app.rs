@@ -19,6 +19,7 @@ use crate::live::lightroom::Lightroom;
 use crate::live::slobs::Slobs;
 use crate::live::soundboard::SoundBoard;
 use crate::plugins::PluginHost;
+use crate::core::updater::Updater;
 use crate::live::streamlabs::Streamlabs;
 use crate::live::twitch::Twitch;
 use crate::live::weather::WeatherService;
@@ -46,6 +47,7 @@ pub struct App {
     pub lightroom: Arc<Lightroom>,
     pub sound: Arc<SoundBoard>,
     pub plugins: Arc<PluginHost>,
+    pub updater: Arc<Updater>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -101,6 +103,7 @@ impl App {
             lightroom,
             sound,
             plugins,
+            updater: Updater::new(),
             sliders,
             conditions,
             automations: AutomationEngine::new(),

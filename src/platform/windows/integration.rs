@@ -137,6 +137,21 @@ pub fn apply_firewall_rule(port: u16) -> i32 {
     .unwrap_or(-1)
 }
 
+/// Runs in the elevated helper process (padnook.exe --remove-firewall).
+pub fn remove_firewall_rule() -> i32 {
+    run_hidden("netsh", &format!("advfirewall firewall delete rule name=\"{RULE_NAME}\""), Duration::from_secs(15)).map(|r| r.0).unwrap_or(-1)
+}
+
+/// Uninstall: an elevated copy of the exe removes the rule (the user may cancel).
+pub fn request_firewall_removal() {
+    let _ = run_elevated(&exe_path(), "--remove-firewall", Duration::from_secs(30));
+}
+
+/// The full path of a running process.
+pub fn process_path(pid: u32) -> Option<String> {
+    process::path_of(pid)
+}
+
 /// Starts an elevated copy of the exe that creates the rule. False if cancelled or failed.
 pub fn request_firewall_setup(port: u16) -> bool {
     run_elevated(&exe_path(), &format!("--setup-firewall {port}"), Duration::from_secs(30)) == Some(0)
@@ -146,10 +161,23 @@ pub fn request_firewall_setup(port: u16) -> bool {
 
 const INSTANCE_MUTEX: &str = "Local\\PadNook-rs.SingleInstance";
 const SHOW_EVENT: &str = "Local\\PadNook-rs.ShowInfo";
+const EXIT_EVENT: &str = "Local\\PadNook-rs.Exit";
+
+/// Asks the running copy to save and exit (install, update, uninstall).
+pub fn request_exit_of_other_instance() {
+    let ev = wide(EXIT_EVENT);
+    unsafe {
+        if let Ok(e) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(ev.as_ptr())) {
+            let _ = SetEvent(e);
+            let _ = CloseHandle(e);
+        }
+    }
+}
 
 pub struct SingleInstance {
     _mutex: HANDLE,
     event: HANDLE,
+    exit: HANDLE,
 }
 unsafe impl Send for SingleInstance {}
 unsafe impl Sync for SingleInstance {}
@@ -170,8 +198,44 @@ impl SingleInstance {
                 return None;
             }
             let event = CreateEventW(None, false, false, PCWSTR(ev.as_ptr())).ok()?;
-            Some(Self { _mutex: m, event })
+            let ex = wide(EXIT_EVENT);
+            let exit = CreateEventW(None, false, false, PCWSTR(ex.as_ptr())).ok()?;
+            Some(Self { _mutex: m, event, exit })
         }
+    }
+
+    /// After an update the new copy starts while the old one is closing: wait for it.
+    pub fn acquire_wait(timeout: Duration) -> Option<Self> {
+        let end = std::time::Instant::now() + timeout;
+        let name = wide(INSTANCE_MUTEX);
+        loop {
+            unsafe {
+                let m = CreateMutexW(None, true, PCWSTR(name.as_ptr())).ok()?;
+                if GetLastError() != ERROR_ALREADY_EXISTS {
+                    let ev = wide(SHOW_EVENT);
+                    let event = CreateEventW(None, false, false, PCWSTR(ev.as_ptr())).ok()?;
+                    let ex = wide(EXIT_EVENT);
+                    let exit = CreateEventW(None, false, false, PCWSTR(ex.as_ptr())).ok()?;
+                    return Some(Self { _mutex: m, event, exit });
+                }
+                let _ = CloseHandle(m);
+            }
+            if std::time::Instant::now() > end {
+                return Self::acquire();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Calls f when another PadNook (installer, updater) asks this one to exit.
+    pub fn on_exit_request(&self, f: impl Fn() + Send + 'static) {
+        let ev = self.exit.0 as isize;
+        std::thread::spawn(move || {
+            let r = unsafe { windows::Win32::System::Threading::WaitForSingleObject(HANDLE(ev as *mut _), u32::MAX) };
+            if r == WAIT_OBJECT_0 {
+                f();
+            }
+        });
     }
 
     /// Calls f each time a second copy is started.

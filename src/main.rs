@@ -4,6 +4,7 @@
 mod actions;
 mod app;
 mod core;
+mod install;
 mod live;
 mod mcp;
 mod platform;
@@ -24,21 +25,64 @@ fn main() {
         let port = args.get(i + 1).and_then(|p| p.parse().ok()).unwrap_or(core::config::DEFAULT_PORT);
         std::process::exit(platform::apply_firewall_rule(port));
     }
-    let autostart = args.iter().any(|a| a == "--autostart");
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let autostart = has("--autostart");
+    let dev = std::env::var("PADNOOK_DEV").as_deref() == Ok("1");
+
+    // Installation (Windows): install, uninstall, or offer to install when started from elsewhere.
+    #[cfg(windows)]
+    {
+        if has("--remove-firewall") {
+            std::process::exit(platform::remove_firewall_rule());
+        }
+        if has("--uninstall") {
+            std::process::exit(install::uninstall(has("--quiet")));
+        }
+        if has("--install") {
+            std::process::exit(if install::install_now(false) { 0 } else { 1 });
+        }
+        if !dev && !install::is_running_installed() && !has("--restart") && !autostart {
+            match install::prompt_install() {
+                install::Prompt::RunPortable => {}
+                _ => return,
+            }
+        }
+    }
 
     // One copy per user: a second start shows the pairing window of the running one.
-    let Some(instance) = platform::SingleInstance::acquire() else { return };
+    // After an install or update the new copy waits for the old one to close.
+    let instance = if has("--restart") || has("--installed") {
+        platform::SingleInstance::acquire_wait(std::time::Duration::from_secs(15))
+    } else {
+        platform::SingleInstance::acquire()
+    };
+    let Some(instance) = instance else { return };
     instance.on_show_request(|| ui::post(ui::UiEvent::ShowInfo));
+    instance.on_exit_request(|| ui::post(ui::UiEvent::Quit));
 
     let paths = core::paths::AppPaths::new();
     core::log::init(&paths.logs_dir());
     log_info!("PadNook {} starting (data: {})", env!("CARGO_PKG_VERSION"), paths.root.display());
     let app = app::App::build(paths);
     let first_run = app.config.is_first_run;
+    let installed = cfg!(windows) && install::is_installed_copy();
+    #[cfg(windows)]
+    if installed {
+        install::cleanup_after_update();
+        install::register(); // refresh the version shown in Settings → Apps
+        if has("--installed") {
+            platform::set_autostart(true);
+        }
+    }
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     let start_error = rt.block_on(async {
         app.start();
+        core::updater::init_runtime();
+        // Updates: the installed copy on Windows, every copy on macOS and Linux (they only show the page).
+        if !dev && (installed || !cfg!(windows)) {
+            app.updater.start();
+        }
         match web::server::bind(app.port()).await {
             Ok(listener) => {
                 tokio::spawn(web::server::serve(app.clone(), listener));
@@ -53,8 +97,12 @@ fn main() {
     // The runtime keeps running on its worker threads while the UI owns the main thread.
     let _rt = Box::leak(Box::new(rt));
 
-    if first_run && !app.dev && start_error.is_none() {
+    // The installed copy runs from a new path: the firewall rule must name it.
+    if (first_run || has("--installed")) && !app.dev && start_error.is_none() {
         ui::setup_firewall(app.port(), false);
+    }
+    if let Some(v) = args.iter().position(|a| a == "--updated").and_then(|i| args.get(i + 1)) {
+        ui::toast("PadNook", &tr!("PadNook è stato aggiornato alla versione {0}.", v));
     }
     let open_editor = app.dev && args.iter().any(|a| a == "--open-editor");
     ui::run(app, start_error, first_run && !autostart, open_editor);
