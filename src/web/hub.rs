@@ -453,6 +453,25 @@ impl Hub {
                 let (x, y) = platform::input::cursor_position().map_err(invalid)?;
                 s.send(json!({ "t": "mouse.pos", "rid": rid, "x": x, "y": y }));
             }
+            "edit.slobs.set" => {
+                let port = msg.int("port").unwrap_or(59650);
+                if !(1..=65535).contains(&port) {
+                    return Err(invalid(tr!("Porta non valida")));
+                }
+                app.slobs.update_settings(msg.bool_("enabled").unwrap_or(true), msg.s("mode").unwrap_or("pipe"), port as u16, msg.s("token"));
+                s.send(json!({ "t": "slobs.saved", "rid": rid }));
+            }
+            "edit.streamlabs.info" => s.send(streamlabs_message(app, rid)),
+            "edit.streamlabs.set" => {
+                app.streamlabs.update(msg);
+                s.send(streamlabs_message(app, rid));
+            }
+            "edit.streamlabs.test" => {
+                let text = app.streamlabs.test().await;
+                let mut o = streamlabs_message(app, rid);
+                o["test"] = json!(text);
+                s.send(o);
+            }
             "edit.twitch.info" => s.send(twitch_message(app, rid)),
             "edit.twitch.set" => {
                 let client_id = msg.s("clientId").map(|c| c.trim().to_string());
@@ -634,7 +653,9 @@ impl Hub {
         msg["obs"] = app.obs.info().await;
         msg["secrets"] = json!(app.secrets.names());
         msg["twitch"] = app.twitch.info();
-        for k in ["slobs", "streamlabs", "lightroom", "discord"] {
+        msg["slobs"] = app.slobs.info().await;
+        msg["streamlabs"] = app.streamlabs.info();
+        for k in ["lightroom", "discord"] {
             msg[k] = Value::Null;
         }
         msg
@@ -901,7 +922,7 @@ impl Hub {
 }
 
 fn is_deferred(t: &str) -> bool {
-    ["edit.slobs.", "edit.streamlabs.", "edit.discord.", "edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
+    ["edit.discord.", "edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
         .iter()
         .any(|p| t.starts_with(p))
 }
@@ -942,6 +963,13 @@ fn mcp_info(app: &App, s: &Session, rid: Option<&str>) -> Value {
     if enabled && s.device_id().as_deref() == Some(DESKTOP_DEVICE_ID) {
         o["token"] = json!(crate::mcp::token::get(&app.paths.root));
     }
+    o
+}
+
+fn streamlabs_message(app: &App, rid: Option<&str>) -> Value {
+    let mut o = app.streamlabs.info();
+    o["t"] = json!("streamlabs.info");
+    o["rid"] = json!(rid);
     o
 }
 

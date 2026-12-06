@@ -14,6 +14,8 @@ use crate::live::conditions::Conditions;
 use crate::live::http::{HttpEngine, HttpPoller};
 use crate::live::obs::ObsClient;
 use crate::live::slider::SliderControl;
+use crate::live::slobs::Slobs;
+use crate::live::streamlabs::Streamlabs;
 use crate::live::twitch::Twitch;
 use crate::live::weather::WeatherService;
 use crate::web::hub::Hub;
@@ -34,6 +36,8 @@ pub struct App {
     pub weather: Arc<WeatherService>,
     pub obs: Arc<ObsClient>,
     pub twitch: Arc<Twitch>,
+    pub slobs: Arc<Slobs>,
+    pub streamlabs: Arc<Streamlabs>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -58,6 +62,8 @@ impl App {
         let weather = WeatherService::new(live.clone());
         let obs = ObsClient::new(config.clone(), live.clone(), secrets.clone());
         let twitch = Twitch::new(config.clone(), secrets.clone(), live.clone());
+        let slobs = Slobs::new(config.clone(), secrets.clone(), live.clone());
+        let streamlabs = Streamlabs::new(config.clone(), secrets.clone(), live.clone());
         let sliders = SliderControl::new(live.clone());
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
@@ -77,6 +83,8 @@ impl App {
             weather,
             obs,
             twitch,
+            slobs,
+            streamlabs,
             sliders,
             conditions,
             automations: AutomationEngine::new(),
@@ -111,6 +119,7 @@ impl App {
                     app.weather.set_referenced(set);
                     let obs = app.obs.clone();
                     tokio::spawn(async move { obs.refresh_mutes().await });
+                    app.slobs.referenced_changed();
                 }
             });
         }
@@ -129,6 +138,12 @@ impl App {
                     crate::live::events::handle(&app, ev, &app.twitch.rules());
                 }
             });
+            let me = Arc::downgrade(self);
+            self.streamlabs.events.subscribe(move |ev| {
+                if let Some(app) = me.upgrade() {
+                    crate::live::events::handle(&app, ev, &app.streamlabs.rules());
+                }
+            });
         }
         // MCP turned on by hand in config.json: the bridge needs the token.
         if crate::mcp::enabled(&self.config) && crate::mcp::token::read(&self.paths.root).is_none() {
@@ -142,6 +157,8 @@ impl App {
         self.poller.start();
         self.obs.start();
         self.twitch.start();
+        self.slobs.start();
+        self.streamlabs.start();
         self.automations.start(self);
     }
 

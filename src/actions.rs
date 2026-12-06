@@ -164,7 +164,8 @@ async fn run(app: &Arc<App>, kind: &str, a: &Value, ctx: &Ctx) -> AResult<()> {
         }
         "sound" => Err(tr!("La soundboard non è ancora disponibile in questa versione")),
         "twitch" => crate::live::twitch_action::run(app, a).await,
-        "discord" | "streamlabs" | "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
+        "streamlabs" => app.streamlabs.action(&app.templating, a).await,
+        "discord" | "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
         _ => Err(tr!("Azione non supportata: {0}", kind)),
     }
 }
@@ -332,11 +333,12 @@ async fn system(a: &Value) -> AResult<()> {
 }
 
 async fn obs(app: &Arc<App>, a: &Value) -> AResult<()> {
-    if a.s("app") == Some("slobs") {
-        return Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", "Streamlabs Desktop"));
-    }
     let scene = a.s("scene").unwrap_or("");
     let input = a.s("input").unwrap_or("");
+    // Same action for OBS Studio and Streamlabs Desktop ("app": "slobs").
+    if a.s("app") == Some("slobs") {
+        return app.slobs.run_command(a.s("command").unwrap_or(""), scene, input).await;
+    }
     let o = &app.obs;
     match a.s("command").unwrap_or("") {
         "streamToggle" => o.request("ToggleStream", None).await.map(|_| ()),

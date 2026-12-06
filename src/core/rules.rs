@@ -14,11 +14,11 @@ pub const ORIENTATIONS: &[&str] = &["portrait", "landscape"];
 /// Every action type a profile may contain (also the ones of the classic PadNook, so its profiles stay valid).
 pub const ACTION_TYPES: &[&str] = &[
     "hotkey", "launch", "media", "navigate", "text", "command", "macro", "mouse", "discord", "sound", "system", "window", "counter", "timer", "obs",
-    "http", "twitch", "streamlabs", "lightroom", "plugin", "variable", "if",
+    "http", "twitch", "lightroom", "plugin", "variable", "if",
 ];
 
 /// Action types this edition cannot run yet: the editor keeps them, MCP does not create them.
-pub const UNAVAILABLE_ACTIONS: &[&str] = &["sound", "discord", "streamlabs", "lightroom", "plugin"];
+pub const UNAVAILABLE_ACTIONS: &[&str] = &["sound", "discord", "lightroom", "plugin"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
@@ -356,7 +356,7 @@ mod tests {
     fn unavailable_actions_only_for_mcp() {
         let profile = json!({ "id": "p", "pages": [] });
         let page = json!({ "id": "pg", "keys": [] });
-        let k = json!({ "id": "k", "kind": "action", "onPress": { "type": "macro", "steps": [{ "action": { "type": "twitch" }, "delayMs": 0 }] } });
+        let k = json!({ "id": "k", "kind": "action", "onPress": { "type": "macro", "steps": [{ "action": { "type": "plugin" }, "delayMs": 0 }] } });
         assert!(check_key(&profile, &page, &k, false).is_empty());
         assert_eq!(check_key(&profile, &page, &k, true).len(), 1);
     }

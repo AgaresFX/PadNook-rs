@@ -18,7 +18,6 @@ pub struct StreamEvent {
     pub amount: Option<f64>,
     pub reward: Option<String>,
     pub message: Option<String>,
-    #[allow(dead_code)]
     pub text: String,
 }
 
@@ -50,7 +49,7 @@ pub fn handle(app: &Arc<App>, ev: &StreamEvent, rules: &[Value]) {
         if let Some(action) = rule.get("action").filter(|a| a.is_object()).cloned() {
             let vars = HashMap::from([
                 ("utente".to_string(), ev.user.clone()),
-                ("importo".to_string(), ev.amount.map(|a| crate::core::i18n::num_dec(a, 2).trim_end_matches(['0']).trim_end_matches([',', '.']).to_string()).unwrap_or_default()),
+                ("importo".to_string(), ev.amount.map(super::streamlabs::amount_text).unwrap_or_default()),
                 ("premio".to_string(), ev.reward.clone().unwrap_or_default()),
                 ("messaggio".to_string(), ev.message.clone().unwrap_or_default()),
             ]);
