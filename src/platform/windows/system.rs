@@ -46,6 +46,23 @@ pub fn launch(target: &str, args: Option<&str>, cwd: Option<&str>) -> AResult<()
     unsafe { ShellExecuteExW(&mut info) }.map_err(|e| tr!("Impossibile aprire \"{0}\": {1}", target, e.message()))
 }
 
+/// Starts a program as administrator (UAC prompt) in a normal window, without waiting for it.
+pub fn launch_elevated(exe: &Path) -> AResult<()> {
+    let file = wide(&exe.to_string_lossy());
+    let dir = wide(&exe.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+    let verb = wide("runas");
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpDirectory: PCWSTR(dir.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| e.message())
+}
+
 /// Starts an elevated copy of a program (UAC prompt) and waits up to `wait` for it. Returns its exit code.
 pub fn run_elevated(exe: &str, args: &str, wait: Duration) -> Option<u32> {
     use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};

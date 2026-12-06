@@ -17,6 +17,7 @@ use crate::live::slider::SliderControl;
 use crate::live::discord::Discord;
 use crate::live::lightroom::Lightroom;
 use crate::live::slobs::Slobs;
+use crate::live::soundboard::SoundBoard;
 use crate::live::streamlabs::Streamlabs;
 use crate::live::twitch::Twitch;
 use crate::live::weather::WeatherService;
@@ -42,6 +43,7 @@ pub struct App {
     pub streamlabs: Arc<Streamlabs>,
     pub discord: Arc<Discord>,
     pub lightroom: Arc<Lightroom>,
+    pub sound: Arc<SoundBoard>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -70,6 +72,7 @@ impl App {
         let streamlabs = Streamlabs::new(config.clone(), secrets.clone(), live.clone());
         let discord = Discord::new(config.clone(), secrets.clone(), live.clone());
         let lightroom = Lightroom::new(live.clone());
+        let sound = SoundBoard::new(config.clone());
         let sliders = SliderControl::new(live.clone(), lightroom.clone());
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
@@ -93,6 +96,7 @@ impl App {
             streamlabs,
             discord,
             lightroom,
+            sound,
             sliders,
             conditions,
             automations: AutomationEngine::new(),
@@ -170,6 +174,7 @@ impl App {
         self.streamlabs.start();
         self.discord.start();
         self.lightroom.start();
+        self.sound.start();
         self.automations.start(self);
     }
 

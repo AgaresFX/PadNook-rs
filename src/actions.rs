@@ -162,7 +162,7 @@ async fn run(app: &Arc<App>, kind: &str, a: &Value, ctx: &Ctx) -> AResult<()> {
             app.poller.kick();
             if r.status >= 400 { Err(error_detail(&r)) } else { Ok(()) }
         }
-        "sound" => Err(tr!("La soundboard non è ancora disponibile in questa versione")),
+        "sound" => app.sound.action(a).await,
         "twitch" => crate::live::twitch_action::run(app, a).await,
         "streamlabs" => app.streamlabs.action(&app.templating, a).await,
         "discord" => app.discord.run_action(a).await,

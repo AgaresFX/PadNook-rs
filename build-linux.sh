@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 if [[ "${1:-}" == "--deps" ]]; then
   sudo apt-get update
   sudo apt-get install -y build-essential pkg-config curl libgtk-3-dev libwebkit2gtk-4.1-dev \
-    libayatana-appindicator3-dev libxdo-dev libssl-dev
+    libayatana-appindicator3-dev libxdo-dev libssl-dev libasound2-dev
 fi
 
 # rust-toolchain.toml pins the Windows toolchain: use this machine's stable toolchain.
@@ -49,7 +49,7 @@ Package: padnook-rs
 Version: ${version}
 Architecture: ${arch}
 Maintainer: PadNook <noreply@padnook.app>
-Depends: libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, libxdo3, pulseaudio-utils
+Depends: libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libayatana-appindicator3-1, libxdo3, libasound2t64 | libasound2, pulseaudio-utils
 Recommends: gnome-shell-extension-prefs, ddcutil
 Section: utils
 Priority: optional

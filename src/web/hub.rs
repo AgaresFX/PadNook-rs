@@ -472,6 +472,34 @@ impl Hub {
                 o["test"] = json!(text);
                 s.send(o);
             }
+            "edit.soundpad.get" => s.send(soundpad_message(app, rid).await),
+            "edit.soundpad.set" => {
+                let settings = msg.get("settings").filter(|x| x.is_object()).ok_or_else(|| invalid(tr!("Impostazioni mancanti")))?;
+                app.sound.update_settings(settings);
+                s.send(soundpad_message(app, rid).await);
+            }
+            "edit.soundpad.refresh" => {
+                app.sound.refresh();
+                s.send(soundpad_message(app, rid).await);
+            }
+            "edit.soundpad.installCable" => match crate::live::soundboard::cable::install().await {
+                Ok(()) => s.send(json!({ "t": "soundpad.installing", "rid": rid })),
+                Err(e) => return Err(("soundpad".into(), e)),
+            },
+            "edit.soundpad.cablePage" => crate::live::soundboard::cable::open_home_page(),
+            "edit.sound.test" => {
+                let action = json!({
+                    "type": "sound",
+                    "command": msg.s("command").unwrap_or("play"),
+                    "file": msg.s("file").unwrap_or(""),
+                    "volume": msg.int("volume").unwrap_or(100),
+                    "mode": msg.s("mode").unwrap_or("restart"),
+                });
+                match execute(app, &action, &ctx).await {
+                    None => s.send(json!({ "t": "sound.ok", "rid": rid })),
+                    Some(e) => return Err(("sound".into(), e)),
+                }
+            }
             "edit.twitch.info" => s.send(twitch_message(app, rid)),
             "edit.twitch.set" => {
                 let client_id = msg.s("clientId").map(|c| c.trim().to_string());
@@ -510,7 +538,7 @@ impl Hub {
                 let results = app.twitch.search_categories(q).await.map_err(invalid)?;
                 s.send(json!({ "t": "twitch.categories", "rid": rid, "results": results }));
             }
-            "edit.plugins.reload" | "edit.plugins.openFolder" | "edit.soundpad.cablePage" => {}
+            "edit.plugins.reload" | "edit.plugins.openFolder" => {}
             "edit.plugins.restart" | "edit.plugins.settings" | "edit.plugins.enable" => s.send(json!({ "t": "plugins.done", "rid": rid })),
             "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() })),
             "edit.discord.set" => {
@@ -952,7 +980,7 @@ impl Hub {
 }
 
 fn is_deferred(t: &str) -> bool {
-    ["edit.soundpad.", "edit.sound.", "edit.plugins."]
+    ["edit.plugins."]
         .iter()
         .any(|p| t.starts_with(p))
 }
@@ -993,6 +1021,13 @@ fn mcp_info(app: &App, s: &Session, rid: Option<&str>) -> Value {
     if enabled && s.device_id().as_deref() == Some(DESKTOP_DEVICE_ID) {
         o["token"] = json!(crate::mcp::token::get(&app.paths.root));
     }
+    o
+}
+
+async fn soundpad_message(app: &App, rid: Option<&str>) -> Value {
+    let mut o = app.sound.status().await;
+    o["t"] = json!("soundpad.status");
+    o["rid"] = json!(rid);
     o
 }
 

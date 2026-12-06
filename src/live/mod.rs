@@ -12,6 +12,7 @@ pub mod lightroom;
 pub mod obs;
 pub mod slider;
 pub mod slobs;
+pub mod soundboard;
 pub mod state;
 pub mod streamlabs;
 pub mod twitch;

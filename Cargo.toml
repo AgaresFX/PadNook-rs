@@ -38,6 +38,8 @@ if-addrs = "0.13"
 notify-rust = "4"
 sys-locale = "0.3"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
+cpal = "0.18"
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "wav", "pcm", "flac", "ogg", "vorbis", "aac", "isomp4", "adpcm"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
