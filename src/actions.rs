@@ -163,7 +163,8 @@ async fn run(app: &Arc<App>, kind: &str, a: &Value, ctx: &Ctx) -> AResult<()> {
             if r.status >= 400 { Err(error_detail(&r)) } else { Ok(()) }
         }
         "sound" => Err(tr!("La soundboard non è ancora disponibile in questa versione")),
-        "discord" | "twitch" | "streamlabs" | "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
+        "twitch" => crate::live::twitch_action::run(app, a).await,
+        "discord" | "streamlabs" | "lightroom" | "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
         _ => Err(tr!("Azione non supportata: {0}", kind)),
     }
 }

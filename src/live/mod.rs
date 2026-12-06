@@ -5,10 +5,13 @@
 pub mod appvol;
 pub mod automations;
 pub mod conditions;
+pub mod events;
 pub mod http;
 pub mod obs;
 pub mod slider;
 pub mod state;
+pub mod twitch;
+pub mod twitch_action;
 pub mod weather;
 
 use crate::core::config::ConfigStore;

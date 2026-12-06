@@ -453,6 +453,44 @@ impl Hub {
                 let (x, y) = platform::input::cursor_position().map_err(invalid)?;
                 s.send(json!({ "t": "mouse.pos", "rid": rid, "x": x, "y": y }));
             }
+            "edit.twitch.info" => s.send(twitch_message(app, rid)),
+            "edit.twitch.set" => {
+                let client_id = msg.s("clientId").map(|c| c.trim().to_string());
+                let rules = msg.get("rules").filter(|r| r.is_array()).cloned();
+                app.twitch.update_settings(|o| {
+                    if let Some(c) = client_id {
+                        o.insert("clientId".into(), json!(c));
+                    }
+                    if let Some(r) = rules {
+                        o.insert("rules".into(), r);
+                    }
+                });
+                s.send(twitch_message(app, rid));
+            }
+            "edit.twitch.login" => {
+                app.twitch.start_login().await.map_err(invalid)?;
+                s.send(twitch_message(app, rid));
+            }
+            "edit.twitch.cancel" => {
+                app.twitch.cancel_login();
+                s.send(twitch_message(app, rid));
+            }
+            "edit.twitch.logout" => {
+                app.twitch.logout();
+                s.send(twitch_message(app, rid));
+            }
+            "edit.twitch.test" => {
+                app.twitch.test().await.map_err(invalid)?;
+                s.send(twitch_message(app, rid));
+            }
+            "edit.twitch.categories" => {
+                let q = msg.s("q").unwrap_or("").trim();
+                if q.chars().count() < 2 {
+                    return Err(invalid(tr!("Scrivi almeno 2 lettere")));
+                }
+                let results = app.twitch.search_categories(q).await.map_err(invalid)?;
+                s.send(json!({ "t": "twitch.categories", "rid": rid, "results": results }));
+            }
             "edit.plugins.reload" | "edit.plugins.openFolder" | "edit.soundpad.cablePage" | "edit.lightroom.openFolder" => {}
             "edit.plugins.restart" | "edit.plugins.settings" | "edit.plugins.enable" => s.send(json!({ "t": "plugins.done", "rid": rid })),
             "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": Value::Null })),
@@ -595,7 +633,8 @@ impl Hub {
         msg["rid"] = json!(rid);
         msg["obs"] = app.obs.info().await;
         msg["secrets"] = json!(app.secrets.names());
-        for k in ["twitch", "slobs", "streamlabs", "lightroom", "discord"] {
+        msg["twitch"] = app.twitch.info();
+        for k in ["slobs", "streamlabs", "lightroom", "discord"] {
             msg[k] = Value::Null;
         }
         msg
@@ -862,7 +901,7 @@ impl Hub {
 }
 
 fn is_deferred(t: &str) -> bool {
-    ["edit.twitch.", "edit.slobs.", "edit.streamlabs.", "edit.discord.", "edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
+    ["edit.slobs.", "edit.streamlabs.", "edit.discord.", "edit.lightroom.", "edit.soundpad.", "edit.sound.", "edit.plugins."]
         .iter()
         .any(|p| t.starts_with(p))
 }
@@ -903,6 +942,13 @@ fn mcp_info(app: &App, s: &Session, rid: Option<&str>) -> Value {
     if enabled && s.device_id().as_deref() == Some(DESKTOP_DEVICE_ID) {
         o["token"] = json!(crate::mcp::token::get(&app.paths.root));
     }
+    o
+}
+
+fn twitch_message(app: &App, rid: Option<&str>) -> Value {
+    let mut o = app.twitch.info();
+    o["t"] = json!("twitch.info");
+    o["rid"] = json!(rid);
     o
 }
 

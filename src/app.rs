@@ -14,6 +14,7 @@ use crate::live::conditions::Conditions;
 use crate::live::http::{HttpEngine, HttpPoller};
 use crate::live::obs::ObsClient;
 use crate::live::slider::SliderControl;
+use crate::live::twitch::Twitch;
 use crate::live::weather::WeatherService;
 use crate::web::hub::Hub;
 use std::sync::Arc;
@@ -32,6 +33,7 @@ pub struct App {
     pub poller: Arc<HttpPoller>,
     pub weather: Arc<WeatherService>,
     pub obs: Arc<ObsClient>,
+    pub twitch: Arc<Twitch>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -55,6 +57,7 @@ impl App {
         let poller = HttpPoller::new(live.clone(), http.clone());
         let weather = WeatherService::new(live.clone());
         let obs = ObsClient::new(config.clone(), live.clone(), secrets.clone());
+        let twitch = Twitch::new(config.clone(), secrets.clone(), live.clone());
         let sliders = SliderControl::new(live.clone());
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
@@ -73,6 +76,7 @@ impl App {
             poller,
             weather,
             obs,
+            twitch,
             sliders,
             conditions,
             automations: AutomationEngine::new(),
@@ -118,6 +122,14 @@ impl App {
                 }
             });
         }
+        {
+            let me = Arc::downgrade(self);
+            self.twitch.events.subscribe(move |ev| {
+                if let Some(app) = me.upgrade() {
+                    crate::live::events::handle(&app, ev, &app.twitch.rules());
+                }
+            });
+        }
         // MCP turned on by hand in config.json: the bridge needs the token.
         if crate::mcp::enabled(&self.config) && crate::mcp::token::read(&self.paths.root).is_none() {
             crate::mcp::token::regenerate(&self.paths.root);
@@ -129,6 +141,7 @@ impl App {
         self.weather.start();
         self.poller.start();
         self.obs.start();
+        self.twitch.start();
         self.automations.start(self);
     }
 

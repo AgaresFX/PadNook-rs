@@ -1,5 +1,5 @@
-//! Variables in user text (HTTP requests): {ora} {data} {appunti} {contatore:NAME} {timer:NAME}
-//! {segreto:NAME}. Secrets are inserted as they are (they are often whole URLs or tokens).
+//! Variables in user text (HTTP requests, Twitch texts): {ora} {data} {appunti} {contatore:NAME} {timer:NAME}
+//! {segreto:NAME}, and {utente} {importo} {premio} {messaggio} inside actions started by an event rule. Secrets are inserted as they are (they are often whole URLs or tokens).
 
 use crate::core::config::ConfigStore;
 use crate::core::secrets::SecretStore;
@@ -65,6 +65,7 @@ impl Templating {
                 "appunti" => clipboard.get_or_insert_with(read_clipboard).clone(),
                 "contatore" => self.state.counter_text(&arg),
                 "timer" => self.state.timer_text(&self.timer_by_name(&arg)),
+                "utente" | "importo" | "premio" | "messaggio" => crate::live::events::event_var(&name).unwrap_or_else(|| caps[0].to_string()),
                 _ => caps[0].to_string(),
             };
             match esc {

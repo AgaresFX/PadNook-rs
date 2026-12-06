@@ -18,7 +18,7 @@ pub const ACTION_TYPES: &[&str] = &[
 ];
 
 /// Action types this edition cannot run yet: the editor keeps them, MCP does not create them.
-pub const UNAVAILABLE_ACTIONS: &[&str] = &["sound", "discord", "twitch", "streamlabs", "lightroom", "plugin"];
+pub const UNAVAILABLE_ACTIONS: &[&str] = &["sound", "discord", "streamlabs", "lightroom", "plugin"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
