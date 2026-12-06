@@ -37,6 +37,7 @@ pub struct App {
     pub automations: Arc<AutomationEngine>,
     pub images: ImageStore,
     pub hub: Arc<Hub>,
+    pub mcp: crate::mcp::Mcp,
     pub port: AtomicU16,
     pub dev: bool,
 }
@@ -58,6 +59,7 @@ impl App {
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
         let port = AtomicU16::new(config.port());
+        let mcp = crate::mcp::Mcp::new(&paths.root);
         Arc::new(Self {
             paths,
             config,
@@ -76,6 +78,7 @@ impl App {
             automations: AutomationEngine::new(),
             images,
             hub: Hub::new(),
+            mcp,
             port,
             dev: std::env::var("PADNOOK_DEV").as_deref() == Ok("1"),
         })
@@ -114,6 +117,10 @@ impl App {
                     app.automations.kick();
                 }
             });
+        }
+        // MCP turned on by hand in config.json: the bridge needs the token.
+        if crate::mcp::enabled(&self.config) && crate::mcp::token::read(&self.paths.root).is_none() {
+            crate::mcp::token::regenerate(&self.paths.root);
         }
         self.hub.attach(self);
         self.live.rescan(&self.config);

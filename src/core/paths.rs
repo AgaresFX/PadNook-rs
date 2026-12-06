@@ -27,12 +27,17 @@ impl AppPaths {
         self.root.join("logs")
     }
 
-    pub fn new() -> Self {
-        let override_dir = std::env::var("PADNOOK_DATA").ok().filter(|s| !s.trim().is_empty());
-        let root = match &override_dir {
+    /// The data folder, without creating or importing anything (the MCP bridge only reads from it).
+    pub fn data_root() -> PathBuf {
+        match std::env::var("PADNOOK_DATA").ok().filter(|s| !s.trim().is_empty()) {
             Some(d) => PathBuf::from(d),
             None => base_dir().join("PadNook-rs"),
-        };
+        }
+    }
+
+    pub fn new() -> Self {
+        let override_dir = std::env::var("PADNOOK_DATA").ok().filter(|s| !s.trim().is_empty());
+        let root = Self::data_root();
         let created = !root.join("config.json").exists();
         let _ = std::fs::create_dir_all(&root);
         let mut imported = false;

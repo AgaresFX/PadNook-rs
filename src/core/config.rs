@@ -3,7 +3,7 @@
 
 use crate::core::paths::AppPaths;
 use crate::util::{Event, JObj, JsonExt, SaveTimer, write_atomic};
-use crate::{log_error, tr};
+use crate::{log_error, log_info, tr};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -74,6 +74,12 @@ impl ConfigStore {
             root.insert("profiles".into(), default_config()["profiles"].clone());
             dirty = true;
         }
+        // Claude (MCP): off until the user turns it on in the editor.
+        let settings = root.get_mut("settings").and_then(Value::as_object_mut).unwrap();
+        if !settings.get("mcp").is_some_and(Value::is_object) {
+            settings.insert("mcp".into(), json!({ "enabled": false, "http": false }));
+            dirty = true;
+        }
         if root.get("schemaVersion").is_none() {
             root.insert("schemaVersion".into(), json!(1));
             dirty = true;
@@ -133,14 +139,24 @@ impl ConfigStore {
             .collect()
     }
 
-    /// Inserts or replaces a whole profile. Returns the new revision.
-    pub fn put_profile(&self, profile: &Value) -> Result<i64, String> {
+    /// Inserts or replaces a whole profile. Returns the new revision. Strict (MCP): any structural problem
+    /// rejects the change. Editor saves are only logged, so a profile with an old inconsistency can still be
+    /// opened and fixed.
+    pub fn put_profile(&self, profile: &Value, strict: bool) -> Result<i64, String> {
         let id = profile.s("id").unwrap_or("").trim().to_string();
         if id.is_empty() {
             return Err(tr!("Profilo senza id"));
         }
         if !profile.arr("pages").is_some_and(|p| !p.is_empty()) {
             return Err(tr!("Il profilo deve avere almeno una pagina"));
+        }
+        let problems = crate::core::rules::check_structure(profile);
+        if !problems.is_empty() {
+            if strict {
+                return Err(problems.join("
+"));
+            }
+            log_info!("Profile {id} saved with problems: {}", problems.join("; "));
         }
         let rev = {
             let mut g = self.inner.lock();
@@ -251,7 +267,7 @@ pub fn default_config() -> Value {
     json!({
         "schemaVersion": 1,
         "rev": 1,
-        "settings": { "port": DEFAULT_PORT },
+        "settings": { "port": DEFAULT_PORT, "mcp": { "enabled": false, "http": false } },
         "profiles": [{
             "id": "p_main",
             "name": tr!("Principale"),

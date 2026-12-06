@@ -59,6 +59,7 @@ pub async fn bind(port: u16) -> std::io::Result<tokio::net::TcpListener> {
 pub async fn serve(app: Arc<App>, listener: tokio::net::TcpListener) {
     let router = Router::new()
         .route("/ws", get(ws))
+        .route("/mcp", post(crate::mcp::http::handle).layer(DefaultBodyLimit::max(MAX_MESSAGE_BYTES)))
         .route("/api/ping", get(|| async { format!("PadNook {}", env!("CARGO_PKG_VERSION")) }))
         .route("/api/images", post(upload_image).layer(DefaultBodyLimit::max(MAX_BYTES + 1024)))
         .route("/api/imagesearch", get(not_available))

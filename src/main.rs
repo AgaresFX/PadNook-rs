@@ -5,6 +5,7 @@ mod actions;
 mod app;
 mod core;
 mod live;
+mod mcp;
 mod platform;
 mod ui;
 mod util;
@@ -13,6 +14,10 @@ mod web;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // "PadNook --mcp": stdio MCP server started by Claude Desktop / Claude Code (no window, no single-instance lock).
+    if args.iter().any(|a| a == "--mcp") {
+        std::process::exit(mcp::bridge::run());
+    }
     // Elevated helper: creates the firewall rule and exits.
     if let Some(i) = args.iter().position(|a| a == "--setup-firewall") {
         let port = args.get(i + 1).and_then(|p| p.parse().ok()).unwrap_or(core::config::DEFAULT_PORT);

@@ -8,7 +8,7 @@ use crate::core::secrets::SecretStore;
 use crate::live::state::{timer_title, variable_value};
 use crate::platform;
 use crate::util::{Event, JObj, JsonExt, fixed_eq, random_bytes};
-use crate::{log_error, tr};
+use crate::{log_error, log_info, tr};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -258,7 +258,7 @@ impl Hub {
         match t {
             "edit.profile.put" => {
                 let profile = msg.get("profile").filter(|p| p.is_object()).ok_or_else(|| invalid(tr!("Profilo mancante")))?;
-                let rev = app.config.put_profile(profile).map_err(invalid)?;
+                let rev = app.config.put_profile(profile, false).map_err(invalid)?;
                 s.send(json!({ "t": "profile.saved", "rid": rid, "rev": rev }));
                 self.broadcast_raw(json!({ "t": "profile.changed", "rev": rev, "profile": profile }).to_string(), Some(s.id));
             }
@@ -266,6 +266,41 @@ impl Hub {
                 let id = msg.s("id").ok_or_else(|| invalid(tr!("Id profilo mancante")))?;
                 let rev = app.config.delete_profile(id).map_err(invalid)?;
                 self.broadcast_raw(json!({ "t": "profile.deleted", "rid": rid, "rev": rev, "id": id }).to_string(), None);
+            }
+            "edit.mcp.info" => s.send(mcp_info(app, s, rid)),
+            "edit.mcp.set" => {
+                let enabled = msg.bool_("enabled");
+                let http = msg.bool_("http");
+                app.config.update_settings(|st| {
+                    let mut m = st.get("mcp").and_then(Value::as_object).cloned().unwrap_or_default();
+                    if let Some(e) = enabled {
+                        m.insert("enabled".into(), json!(e));
+                    }
+                    if let Some(h) = http {
+                        m.insert("http".into(), json!(h));
+                    }
+                    st.insert("mcp".into(), Value::Object(m));
+                });
+                app.config.flush();
+                if enabled == Some(true) && crate::mcp::token::get(&app.paths.root).is_none() {
+                    return Err(invalid(tr!("Impossibile creare il token del server MCP")));
+                }
+                log_info!("MCP server: enabled={enabled:?} http={http:?}");
+                s.send(mcp_info(app, s, rid));
+            }
+            "edit.mcp.regenerate" => {
+                crate::mcp::token::regenerate(&app.paths.root).ok_or_else(|| invalid(tr!("Impossibile creare il token del server MCP")))?;
+                s.send(mcp_info(app, s, rid));
+            }
+            "edit.mcp.undo" => {
+                let res = crate::mcp::tools::undo(app).await.map_err(invalid)?;
+                s.send(json!({ "t": "mcp.undone", "rid": rid, "summary": res["summary"] }));
+            }
+            "edit.themes" => s.send(json!({ "t": "themes", "rid": rid, "themes": crate::core::themes::describe() })),
+            "edit.theme.preview" => {
+                let profile = msg.get("profile").filter(|p| p.is_object()).ok_or_else(|| invalid(tr!("Profilo mancante")))?;
+                let theme = crate::core::themes::find(msg.s("themeId")).ok_or_else(|| invalid(tr!("Tema non trovato")))?;
+                s.send(json!({ "t": "theme.preview", "rid": rid, "profile": crate::core::themes::apply(profile, theme) }));
             }
             "edit.devices.list" => s.send(self.devices_message(app)),
             "edit.device.update" => {
@@ -510,6 +545,7 @@ impl Hub {
             "live": app.live.snapshot(),
             "fg": fg,
             "plugins": { "plugins": [], "errors": [] },
+            "features": ["mcp", "themes"],
         }));
     }
 
@@ -779,6 +815,28 @@ impl Hub {
         }
     }
 
+    /// A profile changed outside the editors (MCP): every device and editor gets it.
+    pub fn profile_changed(&self, profile: &Value, rev: i64) {
+        self.broadcast_raw(json!({ "t": "profile.changed", "rev": rev, "profile": profile }).to_string(), None);
+    }
+
+    pub fn profile_deleted(&self, id: &str, rev: i64) {
+        self.broadcast_raw(json!({ "t": "profile.deleted", "rev": rev, "id": id }).to_string(), None);
+    }
+
+    /// Tells the editors that the list of AI changes (and so the undo button) changed.
+    pub fn mcp_changed(&self) {
+        let editors: Vec<Arc<Session>> = self.sessions.lock().values().filter(|s| s.edit()).cloned().collect();
+        if editors.is_empty() {
+            return;
+        }
+        let Some(app) = self.app() else { return };
+        let j = json!({ "t": "mcp.changed", "backups": app.mcp.backups.list_json() }).to_string();
+        for s in editors {
+            s.send_raw(j.clone());
+        }
+    }
+
     /// Makes a key blink on every device (automations).
     pub fn flash(&self, key_id: &str, color: &str, ms: i64) {
         self.broadcast_raw(json!({ "t": "flash", "keyId": key_id, "color": color, "ms": ms }).to_string(), None);
@@ -825,6 +883,27 @@ fn profile_toggles(app: &App, profile_id: &str) -> Vec<Value> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Claude (MCP) settings for the editor. The token only goes to the editor window of this computer.
+fn mcp_info(app: &App, s: &Session, rid: Option<&str>) -> Value {
+    let enabled = crate::mcp::enabled(&app.config);
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    let mut o = json!({
+        "t": "mcp.info",
+        "rid": rid,
+        "available": true,
+        "enabled": enabled,
+        "http": crate::mcp::http_enabled(&app.config),
+        "exePath": exe,
+        "port": app.port(),
+        "os": platform::OS,
+        "backups": app.mcp.backups.list_json(),
+    });
+    if enabled && s.device_id().as_deref() == Some(DESKTOP_DEVICE_ID) {
+        o["token"] = json!(crate::mcp::token::get(&app.paths.root));
+    }
+    o
 }
 
 /// Only the names: the values never leave the PC.
