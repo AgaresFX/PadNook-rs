@@ -929,7 +929,7 @@ fn write_examples(root: &Path) {
         for (name, body, bom) in EXAMPLE {
             // Windows PowerShell 5 needs the BOM to read accented characters correctly.
             let text = if *bom { format!("\u{feff}{body}") } else { body.to_string() };
-            std::fs::write(dir.join(name), text.replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }))?;
+            std::fs::write(dir.join(name), text.replace("\r\n", "\n").replace('\n', if cfg!(windows) { "\r\n" } else { "\n" }))?;
         }
         Ok(())
     })();
