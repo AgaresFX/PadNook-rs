@@ -7,6 +7,7 @@ mod core;
 mod live;
 mod mcp;
 mod platform;
+mod plugins;
 mod ui;
 mod util;
 mod web;

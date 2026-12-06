@@ -1,0 +1,35 @@
+{
+  "id": "esempio",
+  "name": "Esempio",
+  "version": "1.0.0",
+  "author": "PadNook",
+  "description": "Plugin di esempio: copialo e modificalo per creare le tue azioni.",
+  "actions": [
+    {
+      "id": "notifica",
+      "name": "Mostra una notifica sul PC",
+      "fields": [
+        { "id": "titolo", "label": "Titolo", "type": "text", "default": "PadNook" },
+        { "id": "messaggio", "label": "Messaggio", "type": "textarea", "default": "Ciao dal telefono!" }
+      ],
+      "run": {
+        "file": "powershell.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "notifica.ps1", "-Titolo", "{titolo}", "-Messaggio", "{messaggio}"]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "disco",
+      "name": "Spazio libero su C:",
+      "intervalSec": 60,
+      "run": { "file": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "disco.ps1"] }
+    },
+    {
+      "id": "acceso-da",
+      "name": "PC acceso da",
+      "intervalSec": 60,
+      "run": { "file": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "acceso-da.ps1"] }
+    }
+  ]
+}

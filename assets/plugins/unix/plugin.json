@@ -1,0 +1,32 @@
+{
+  "id": "esempio",
+  "name": "Esempio",
+  "version": "1.0.0",
+  "author": "PadNook",
+  "description": "Plugin di esempio: copialo e modificalo per creare le tue azioni.",
+  "actions": [
+    {
+      "id": "notifica",
+      "name": "Mostra una notifica sul computer",
+      "fields": [
+        { "id": "titolo", "label": "Titolo", "type": "text", "default": "PadNook" },
+        { "id": "messaggio", "label": "Messaggio", "type": "textarea", "default": "Ciao dal telefono!" }
+      ],
+      "run": { "file": "/bin/sh", "args": ["notifica.sh", "{titolo}", "{messaggio}"] }
+    }
+  ],
+  "sources": [
+    {
+      "id": "disco",
+      "name": "Spazio libero sul disco",
+      "intervalSec": 60,
+      "run": { "file": "/bin/sh", "args": ["disco.sh"] }
+    },
+    {
+      "id": "acceso-da",
+      "name": "Computer acceso da",
+      "intervalSec": 60,
+      "run": { "file": "/bin/sh", "args": ["acceso-da.sh"] }
+    }
+  ]
+}

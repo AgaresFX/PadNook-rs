@@ -18,6 +18,7 @@ use crate::live::discord::Discord;
 use crate::live::lightroom::Lightroom;
 use crate::live::slobs::Slobs;
 use crate::live::soundboard::SoundBoard;
+use crate::plugins::PluginHost;
 use crate::live::streamlabs::Streamlabs;
 use crate::live::twitch::Twitch;
 use crate::live::weather::WeatherService;
@@ -44,6 +45,7 @@ pub struct App {
     pub discord: Arc<Discord>,
     pub lightroom: Arc<Lightroom>,
     pub sound: Arc<SoundBoard>,
+    pub plugins: Arc<PluginHost>,
     pub sliders: Arc<SliderControl>,
     pub conditions: Arc<Conditions>,
     pub automations: Arc<AutomationEngine>,
@@ -73,6 +75,7 @@ impl App {
         let discord = Discord::new(config.clone(), secrets.clone(), live.clone());
         let lightroom = Lightroom::new(live.clone());
         let sound = SoundBoard::new(config.clone());
+        let plugins = PluginHost::new(&paths.root, live.clone(), config.clone(), secrets.clone());
         let sliders = SliderControl::new(live.clone(), lightroom.clone());
         let conditions = Arc::new(Conditions::new(live.clone(), toggles.clone()));
         let images = ImageStore::new(paths.images_dir());
@@ -97,6 +100,7 @@ impl App {
             discord,
             lightroom,
             sound,
+            plugins,
             sliders,
             conditions,
             automations: AutomationEngine::new(),
@@ -175,10 +179,20 @@ impl App {
         self.discord.start();
         self.lightroom.start();
         self.sound.start();
+        {
+            let me = Arc::downgrade(self);
+            self.plugins.reloaded.subscribe(move |_| {
+                if let Some(app) = me.upgrade() {
+                    app.hub.plugins_changed(app.plugins.describe());
+                }
+            });
+        }
+        self.plugins.start();
         self.automations.start(self);
     }
 
     pub fn flush_all(&self) {
+        self.plugins.shutdown();
         self.config.flush();
         self.security.flush();
     }

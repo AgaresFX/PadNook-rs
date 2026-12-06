@@ -79,9 +79,6 @@ fn invalid(msg: impl Into<String>) -> (String, String) {
     ("invalid".into(), msg.into())
 }
 
-fn unavailable() -> (String, String) {
-    invalid(tr!("Funzione non ancora disponibile in questa versione"))
-}
 
 impl Hub {
     pub fn new() -> Arc<Self> {
@@ -538,8 +535,44 @@ impl Hub {
                 let results = app.twitch.search_categories(q).await.map_err(invalid)?;
                 s.send(json!({ "t": "twitch.categories", "rid": rid, "results": results }));
             }
-            "edit.plugins.reload" | "edit.plugins.openFolder" => {}
-            "edit.plugins.restart" | "edit.plugins.settings" | "edit.plugins.enable" => s.send(json!({ "t": "plugins.done", "rid": rid })),
+            "edit.plugins.reload" => app.plugins.reload(),
+            "edit.plugins.restart" => {
+                app.plugins.restart_service(msg.s("plugin").unwrap_or("")).map_err(invalid)?;
+                s.send(json!({ "t": "plugins.done", "rid": rid }));
+            }
+            "edit.plugins.settings" => {
+                let empty = JObj::new();
+                app.plugins.save_settings(msg.s("plugin").unwrap_or(""), msg.obj("values").unwrap_or(&empty)).map_err(invalid)?;
+                s.send(json!({ "t": "plugins.done", "rid": rid }));
+            }
+            "edit.plugins.enable" => {
+                app.plugins.set_enabled(msg.s("plugin").unwrap_or(""), msg.bool_("enabled").unwrap_or(true)).map_err(invalid)?;
+                s.send(json!({ "t": "plugins.done", "rid": rid }));
+            }
+            "edit.plugins.inspect" => {
+                let (plugins, path) = (app.plugins.clone(), msg.s("path").unwrap_or("").to_string());
+                let info = tokio::task::spawn_blocking(move || plugins.inspect_package(&path))
+                    .await
+                    .map_err(|_| invalid(tr!("Errore interno del server")))?
+                    .map_err(|e| ("plugin".to_string(), e))?;
+                s.send(json!({ "t": "plugins.inspect", "rid": rid, "info": info }));
+            }
+            "edit.plugins.install" | "edit.plugins.uninstall" => {
+                // Off the receive loop: stopping the old process can take a few seconds.
+                let install = t == "edit.plugins.install";
+                let arg = msg.s(if install { "path" } else { "plugin" }).unwrap_or("").to_string();
+                let (app, s, rid) = (app.clone(), s.clone(), rid.map(str::to_string));
+                tokio::spawn(async move {
+                    let res = if install { app.plugins.install_package(&arg).await } else { app.plugins.uninstall(&arg).await.map(|_| arg.clone()) };
+                    match res {
+                        Ok(id) => s.send(json!({ "t": "plugins.done", "rid": rid, "id": id })),
+                        Err(e) => s.error(rid.as_deref(), "plugin", e),
+                    }
+                });
+            }
+            "edit.plugins.openFolder" => {
+                let _ = platform::launch(&app.plugins.folder().to_string_lossy(), None, None);
+            }
             "edit.discord.info" => s.send(json!({ "t": "discord.info", "rid": rid, "discord": app.discord.info() })),
             "edit.discord.set" => {
                 app.discord.update_settings(msg.bool_("enabled").unwrap_or(true), msg.s("clientId").unwrap_or(""), msg.s("secret")).map_err(invalid)?;
@@ -574,7 +607,6 @@ impl Hub {
                 let names = app.lightroom.presets().await.map_err(invalid)?;
                 s.send(json!({ "t": "lightroom.presets", "rid": rid, "presets": names }));
             }
-            _ if is_deferred(t) => return Err(unavailable()),
             _ => return Err(("unknown".into(), tr!("Messaggio sconosciuto: {0}", t))),
         }
         Ok(())
@@ -660,7 +692,7 @@ impl Hub {
             "os": platform::OS,
             "live": app.live.snapshot(),
             "fg": fg,
-            "plugins": { "plugins": [], "errors": [] },
+            "plugins": app.plugins.describe(),
             "features": ["mcp", "themes"],
         }));
     }
@@ -955,6 +987,12 @@ impl Hub {
         }
     }
 
+    /// The plugins changed (reload, install, service status): every device and editor gets the list.
+    pub fn plugins_changed(&self, mut msg: Value) {
+        msg["t"] = json!("plugins");
+        self.broadcast_raw(msg.to_string(), None);
+    }
+
     /// Makes a key blink on every device (automations).
     pub fn flash(&self, key_id: &str, color: &str, ms: i64) {
         self.broadcast_raw(json!({ "t": "flash", "keyId": key_id, "color": color, "ms": ms }).to_string(), None);
@@ -979,11 +1017,6 @@ impl Hub {
     }
 }
 
-fn is_deferred(t: &str) -> bool {
-    ["edit.plugins."]
-        .iter()
-        .any(|p| t.starts_with(p))
-}
 
 /// All toggle keys of a profile (any page).
 fn profile_toggles(app: &App, profile_id: &str) -> Vec<Value> {

@@ -18,7 +18,7 @@ pub const ACTION_TYPES: &[&str] = &[
 ];
 
 /// Action types this edition cannot run yet: the editor keeps them, MCP does not create them.
-pub const UNAVAILABLE_ACTIONS: &[&str] = &["plugin"];
+pub const UNAVAILABLE_ACTIONS: &[&str] = &[];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
@@ -350,14 +350,5 @@ mod tests {
     fn folder_key_needs_its_page() {
         let p = json!({ "id": "p", "pages": [{ "id": "a", "kind": "page", "keys": [{ "id": "f", "kind": "folder", "folderPageId": "x" }] }] });
         assert_eq!(check_structure(&p).len(), 1);
-    }
-
-    #[test]
-    fn unavailable_actions_only_for_mcp() {
-        let profile = json!({ "id": "p", "pages": [] });
-        let page = json!({ "id": "pg", "keys": [] });
-        let k = json!({ "id": "k", "kind": "action", "onPress": { "type": "macro", "steps": [{ "action": { "type": "plugin" }, "delayMs": 0 }] } });
-        assert!(check_key(&profile, &page, &k, false).is_empty());
-        assert_eq!(check_key(&profile, &page, &k, true).len(), 1);
     }
 }

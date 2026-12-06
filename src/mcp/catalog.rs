@@ -52,13 +52,15 @@ pub fn describe(os: &str) -> Value {
         .map(|(t, g, d, s)| json!({ "type": t, "group": g, "description": d, "shape": s }))
         .collect();
 
-    let mut notes = vec![
+    let mut notes: Vec<String> = vec![
         "A key is { id, kind, span:{w,h}, pos:{portrait?:{r,c}, landscape?:{r,c}}, style:{ label:{text,size,color,position:'top'|'center'|'bottom'|'hidden',align?,bold?}, icon:{kind:'none'|'emoji'|'lucide'|'image', value, color?, scale?}, bg:{color} }, onPress, onLongPress, onDoubleTap?, longPressMs?, doubleTapMs? }.".to_string(),
         "Lucide icon names are PascalCase (Play, Volume2, Mic, Camera, Folder, ArrowLeft…). Colors are #rrggbb.".into(),
         "Keys without a position for an orientation are placed in the first free cells, like on the devices.".into(),
         "Pages of kind 'soundpad' accept only action keys that play a sound or navigate.".into(),
-        format!("Not available in this edition of PadNook yet: {} actions.", UNAVAILABLE_ACTIONS.join(", ")),
     ];
+    if !UNAVAILABLE_ACTIONS.is_empty() {
+        notes.push(format!("Not available in this edition of PadNook yet: {} actions.", UNAVAILABLE_ACTIONS.join(", ")));
+    }
     match os {
         "mac" => notes.push(
             "This computer is a Mac: per-app volume (media app* commands, slider target 'app', mixer app channels, appvol sources), virtual desktop creation/closing, hibernate and window 'topmost' are not available. 'Win' in hotkeys is Command.".into(),

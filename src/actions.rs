@@ -167,7 +167,7 @@ async fn run(app: &Arc<App>, kind: &str, a: &Value, ctx: &Ctx) -> AResult<()> {
         "streamlabs" => app.streamlabs.action(&app.templating, a).await,
         "discord" => app.discord.run_action(a).await,
         "lightroom" => app.lightroom.run_action(a),
-        "plugin" => Err(tr!("Integrazione non ancora disponibile in questa versione: {0}", kind)),
+        "plugin" => app.plugins.run_action(a.s("plugin").unwrap_or(""), a.s("action").unwrap_or(""), a.obj("fields")).await,
         _ => Err(tr!("Azione non supportata: {0}", kind)),
     }
 }
