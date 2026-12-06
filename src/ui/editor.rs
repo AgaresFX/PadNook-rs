@@ -1,5 +1,5 @@
-//! Editor window: the webapp in a WebView2 window, with a small bridge that mimics the C# host
-//! (window.__padnookDesktop + chrome.webview messages) so the webapp runs unchanged.
+//! Editor window: the webapp in a webview window, with a small bridge that mimics the C# host
+//! (window.__padnookDesktop + chrome.webview messages) so the webapp runs unchanged on every OS.
 
 use super::{UiEvent, open_url, post, window_icon};
 use crate::tr;
@@ -27,9 +27,12 @@ fn bridge_script(origin: &str) -> String {
         r#"(function () {{
   if (location.origin !== '{origin}') return;
   window.__padnookDesktop = {{ key: '{key}' }};
-  const host = window.chrome && window.chrome.webview;
-  if (!host) return;
-  const send = host.postMessage.bind(host);
+  // WebView2 (Windows) has chrome.webview; WKWebView (macOS) and WebKitGTK (Linux) only have wry's window.ipc,
+  // which may be defined after this script runs, so it is looked up on each send.
+  const native = window.chrome && window.chrome.webview;
+  const send = native
+    ? native.postMessage.bind(native)
+    : (s) => window.ipc && window.ipc.postMessage(s);
   const listeners = [];
   const bridge = {{
     postMessage: (m) => send(typeof m === 'string' ? m : JSON.stringify({{ __pn: m }})),
