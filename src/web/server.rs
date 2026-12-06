@@ -62,8 +62,8 @@ pub async fn serve(app: Arc<App>, listener: tokio::net::TcpListener) {
         .route("/mcp", post(crate::mcp::http::handle).layer(DefaultBodyLimit::max(MAX_MESSAGE_BYTES)))
         .route("/api/ping", get(|| async { format!("PadNook {}", env!("CARGO_PKG_VERSION")) }))
         .route("/api/images", post(upload_image).layer(DefaultBodyLimit::max(MAX_BYTES + 1024)))
-        .route("/api/imagesearch", get(not_available))
-        .route("/api/imagefetch", get(not_available))
+        .route("/api/imagesearch", get(image_search))
+        .route("/api/imagefetch", get(image_fetch))
         .route("/api/programicon", get(program_icon))
         .route("/images/{id}", get(image))
         .fallback(get(static_file))
@@ -136,8 +136,40 @@ async fn upload_image(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInf
     }
 }
 
-async fn not_available() -> Response {
-    text(StatusCode::NOT_IMPLEMENTED, tr!("Funzione non ancora disponibile in questa versione"))
+async fn image_search(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Response {
+    if let Err(r) = check_edit_auth(&app, &headers, addr.ip()) {
+        return r;
+    }
+    let query = q.get("q").map(|s| s.trim().to_string()).unwrap_or_default();
+    if query.is_empty() || query.chars().count() > 100 {
+        return text(StatusCode::BAD_REQUEST, tr!("Scrivi cosa cercare"));
+    }
+    let hits = match q.get("kind").map(String::as_str) {
+        Some("photos") => super::imagesearch::search_photos(&query).await,
+        Some("gifs") => super::imagesearch::search_gifs(&query).await,
+        _ => super::imagesearch::search_icons(&query).await,
+    };
+    match hits {
+        Ok(h) => ([(header::CONTENT_TYPE, "application/json")], super::imagesearch::to_json(&h).to_string()).into_response(),
+        Err(e) => {
+            log_info!("Image search failed: {e}");
+            text(StatusCode::BAD_GATEWAY, tr!("Ricerca non riuscita: controlla la connessione a internet"))
+        }
+    }
+}
+
+/// Downloads a search result for the editor, which then resizes and uploads it.
+async fn image_fetch(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Response {
+    if let Err(r) = check_edit_auth(&app, &headers, addr.ip()) {
+        return r;
+    }
+    match super::imagesearch::fetch(q.get("url").map(String::as_str).unwrap_or("")).await {
+        Ok((data, ctype)) => ([(header::CONTENT_TYPE, ctype)], data).into_response(),
+        Err(e) => {
+            log_info!("Image download failed: {e}");
+            text(StatusCode::BAD_GATEWAY, tr!("Download non riuscito: {0}", e))
+        }
+    }
 }
 
 async fn program_icon(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Response {
