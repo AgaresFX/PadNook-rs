@@ -124,23 +124,24 @@ mod imp {
             tr!("Gli aggiornamenti verranno cercati automaticamente su GitHub.\n"),
             tr!("Tasti, impostazioni e dispositivi associati restano quelli che hai già."),
         );
-        let install = if update { tr!("Aggiorna") } else { tr!("Installa") };
-        let portable = tr!("Avvia senza installare");
+        // Plain Yes / No / Cancel: Windows shows them in its own language, and custom labels are not
+        // available without the common controls v6 manifest. The text says what each one does.
+        let text = format!("{text}\n\n{}", tr!("Sì: installa · No: avvia senza installare · Annulla: esci"));
         let r = rfd::MessageDialog::new()
             .set_title("PadNook")
             .set_description(text)
             .set_level(rfd::MessageLevel::Info)
-            .set_buttons(rfd::MessageButtons::YesNoCancelCustom(install.clone(), portable.clone(), tr!("Annulla")))
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
             .show();
         match r {
-            rfd::MessageDialogResult::Custom(s) if s == install => {
+            rfd::MessageDialogResult::Yes => {
                 if install_now(true) {
                     Prompt::Installed
                 } else {
                     Prompt::Cancel
                 }
             }
-            rfd::MessageDialogResult::Custom(s) if s == portable => {
+            rfd::MessageDialogResult::No => {
                 let again = rfd::MessageDialog::new()
                     .set_title("PadNook")
                     .set_description(tr!("Chiedere di nuovo di installare quando avvii questa copia?"))

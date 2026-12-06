@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1
+
+- Windows: the install question works again. The buttons are Yes (install), No (run without installing)
+  and Cancel; before, Yes closed PadNook without installing.
+- Windows: la domanda di installazione funziona. Sì installa, No avvia senza installare, Annulla esce;
+  prima Sì chiudeva PadNook senza installarlo.
+
 ## 2.0.0
 
 First public release of the Rust edition. On Windows it does what PadNook 1.21 (C#) does, and it also

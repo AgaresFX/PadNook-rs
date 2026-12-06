@@ -618,5 +618,6 @@
  "Un tasto non può diventare o smettere di essere una cartella: eliminalo e creane un altro": "A key can’t become or stop being a folder: delete it and create another one",
  "Uno slider ha bisogno della sezione slider": "A slider needs the slider section",
  "orizzontale": "landscape",
- "verticale": "portrait"
+ "verticale": "portrait",
+ "Sì: installa · No: avvia senza installare · Annulla: esci": "Yes: install · No: run without installing · Cancel: quit"
 }

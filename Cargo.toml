@@ -1,6 +1,6 @@
 [package]
 name = "padnook"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2024"
 description = "PadNook: turn a phone or tablet into a macro pad for the PC"
 license = "MIT"
