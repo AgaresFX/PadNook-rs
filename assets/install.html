@@ -87,6 +87,7 @@
     L = s;
     $('icon').src = s.icon;
     for (const k of ['title', 'sub', 'lFolder', 'path', 'keep', 'portable', 'cancel', 'install']) $(k).textContent = s[k];
+    $('portable').hidden = !s.portable;
     $('points').innerHTML = '';
     for (const p of s.points) {
       const li = document.createElement('li');

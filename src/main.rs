@@ -42,7 +42,7 @@ fn main() {
             std::process::exit(if install::install_now(false) { 0 } else { 1 });
         }
         if !dev && !install::is_running_installed() && !has("--restart") && !autostart {
-            match install::prompt_install() {
+            match install::prompt_install(has("--setup")) {
                 install::Prompt::RunPortable => {}
                 _ => return,
             }
@@ -78,6 +78,7 @@ fn main() {
     #[cfg(windows)]
     if installed {
         install::cleanup_after_update();
+        install::cleanup_setup_files();
         install::register(); // refresh the version shown in Settings → Apps
         if has("--installed") {
             platform::set_autostart(true);

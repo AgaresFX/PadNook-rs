@@ -27,6 +27,8 @@ enum Ev {
 pub struct Texts {
     pub installed_version: Option<String>,
     pub folder: String,
+    /// Started by PadNook-Setup.exe: running without installing makes no sense from a temp folder.
+    pub setup: bool,
 }
 
 /// Shows the window and waits for the choice (None: the window could not be shown). install runs off the UI thread.
@@ -141,7 +143,7 @@ fn strings(t: &Texts) -> Value {
             tr!("Non servono permessi di amministratore"),
         ],
         "keep": tr!("Tasti, impostazioni e dispositivi associati restano quelli che hai già."),
-        "portable": tr!("Avvia senza installare"),
+        "portable": if t.setup { String::new() } else { tr!("Avvia senza installare") },
         "cancel": tr!("Annulla"),
         "install": install,
         "retry": tr!("Riprova"),

@@ -104,15 +104,17 @@ mod imp {
     }
 
     /// Shown when the exe is started from outside the install folder (e.g. Downloads).
-    pub fn prompt_install() -> Prompt {
+    /// setup: started by PadNook-Setup.exe from a temporary folder (no "run without installing").
+    pub fn prompt_install(setup: bool) -> Prompt {
         let me = current_exe().to_string_lossy().to_string();
-        if reg_get(SETTINGS_KEY, "SkipInstallPrompt").is_some_and(|s| s.eq_ignore_ascii_case(&me)) {
+        if !setup && reg_get(SETTINGS_KEY, "SkipInstallPrompt").is_some_and(|s| s.eq_ignore_ascii_case(&me)) {
             return Prompt::RunPortable;
         }
         if let Some(choice) = crate::ui::install::run(
             crate::ui::install::Texts {
                 installed_version: installed_exe().is_file().then(|| reg_get(UNINSTALL_KEY, "DisplayVersion").unwrap_or_default()),
                 folder: install_dir().display().to_string(),
+                setup,
             },
             install_files,
         ) {
@@ -344,6 +346,19 @@ mod imp {
     /// Only the Rust edition counts (the C# PadNook has the same exe name in another folder).
     fn is_installed_process(pid: u32) -> bool {
         crate::platform::process_path(pid).is_some_and(|p| same_path(Path::new(&p), &installed_exe()))
+    }
+
+    /// Removes the temporary copy left by PadNook-Setup.exe (once it has exited).
+    pub fn cleanup_setup_files() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(10));
+            for name in ["PadNook-rs-setup-files", "PadNook-rs-setup"] {
+                let dir = std::env::temp_dir().join(name);
+                if dir.exists() {
+                    let _ = std::fs::remove_dir_all(&dir);
+                }
+            }
+        });
     }
 
     /// Removes the .old files left by the previous update.

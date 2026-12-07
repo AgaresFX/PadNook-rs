@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Publishes a new PadNook (Rust) version on GitHub: sets the version, builds the Windows exe, writes
-  SHA256SUMS and creates the release with PadNook.exe, WebView2Loader.dll, SHA256SUMS and a zip of both.
+  SHA256SUMS and creates the release with PadNook-Setup.exe (the download for new users), PadNook.exe, WebView2Loader.dll, SHA256SUMS and a zip of both.
   Installed copies then offer the update. Pushing the tag also starts the macOS/Linux workflow, which
   attaches PadNook-rs-mac.zip and the .deb to the same release.
 .EXAMPLE
@@ -45,7 +45,8 @@ Compress-Archive -Path $files -DestinationPath $zip
 git -C $root add Cargo.toml Cargo.lock
 git -C $root commit -m "Versione $Version" | Out-Null
 git -C $root push
-$ghArgs = @('release', 'create', "v$Version", $zip, $files[0], $files[1], $sumsFile, '--repo', $Repo, '--title', "PadNook $Version", '--target', 'main')
+$setup = Join-Path $dist 'PadNook-Setup.exe'
+$ghArgs = @('release', 'create', "v$Version", $setup, $zip, $files[0], $files[1], $sumsFile, '--repo', $Repo, '--title', "PadNook $Version", '--target', 'main')
 if ($NotesFile) { $ghArgs += @('--notes-file', $NotesFile) } elseif ($Notes) { $ghArgs += @('--notes', $Notes) } else { $ghArgs += '--generate-notes' }
 & gh @ghArgs
 if ($LASTEXITCODE) { throw "Creazione della release non riuscita" }

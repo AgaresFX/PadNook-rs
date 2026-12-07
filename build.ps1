@@ -41,6 +41,14 @@ if ($Debug) {
     New-Item -ItemType Directory -Force $out | Out-Null
     Copy-Item "$root\target\release\padnook.exe" "$out\PadNook.exe" -Force
     Copy-Item $loader.FullName "$out\" -Force
+
+    # PadNook-Setup.exe: one file with both of the above, the download for new users.
+    Push-Location "$root\setup"
+    try {
+        cargo build --release
+        if ($LASTEXITCODE -ne 0) { throw "compilazione del setup fallita" }
+    } finally { Pop-Location }
+    Copy-Item "$root\setup\target\release\padnook-setup.exe" "$out\PadNook-Setup.exe" -Force
 }
 
 if ($CopyTo) {
