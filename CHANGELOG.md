@@ -1,5 +1,13 @@
 # Novità
 
+## 2.1.0
+
+- Aggiornamenti: quando esce una nuova versione si apre una finestra con le novità e i pulsanti
+  Salta questa versione, Più tardi e Aggiorna ora; download e verifica si vedono nella finestra
+- Windows: l'installazione è una finestra con la cartella, cosa viene creato e i pulsanti Installa,
+  Annulla e Avvia senza installare, al posto della domanda Sì/No/Annulla
+- All'avvio con il sistema PadNook resta nell'area di notifica senza aprire la finestra di associazione
+
 ## 2.0.1
 
 - Windows: la domanda di installazione funziona. Sì installa, No avvia senza installare, Annulla esce;

@@ -16,7 +16,7 @@ Dall'[ultima release](../../releases/latest):
 
 | Sistema | File | Come si installa |
 |---|---|---|
-| Windows 10 e 11 | `PadNook-rs-windows.zip` | Estrai lo zip, apri `PadNook.exe` e rispondi Sì alla domanda di installazione |
+| Windows 10 e 11 | `PadNook-rs-windows.zip` | Estrai lo zip, apri `PadNook.exe` e premi Installa |
 | macOS 12 o successivo | `PadNook-rs-mac.zip` | Estrai lo zip e sposta PadNook in Applicazioni |
 | Ubuntu 24.04 o successivo | `padnook-rs_<versione>_amd64.deb` | `sudo apt install ./padnook-rs_*.deb` |
 
