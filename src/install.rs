@@ -109,6 +109,24 @@ mod imp {
         if reg_get(SETTINGS_KEY, "SkipInstallPrompt").is_some_and(|s| s.eq_ignore_ascii_case(&me)) {
             return Prompt::RunPortable;
         }
+        if let Some(choice) = crate::ui::install::run(
+            crate::ui::install::Texts {
+                installed_version: installed_exe().is_file().then(|| reg_get(UNINSTALL_KEY, "DisplayVersion").unwrap_or_default()),
+                folder: install_dir().display().to_string(),
+            },
+            install_files,
+        ) {
+            return match choice {
+                crate::ui::install::Choice::Installed => Prompt::Installed,
+                crate::ui::install::Choice::Portable => {
+                    // Whoever runs this copy without installing it wants it that way: don't ask again.
+                    reg_set(SETTINGS_KEY, "SkipInstallPrompt", &me);
+                    Prompt::RunPortable
+                }
+                crate::ui::install::Choice::Cancel => Prompt::Cancel,
+            };
+        }
+        // No WebView2: a plain dialog.
         let update = installed_exe().is_file();
         let heading = if update {
             tr!("PadNook è già installato: vuoi sostituirlo con questa versione ({0})?", env!("CARGO_PKG_VERSION"))
@@ -158,6 +176,23 @@ mod imp {
 
     /// Copies this exe (and its DLL) into the install folder, registers it and starts the installed copy.
     pub fn install_now(interactive: bool) -> bool {
+        match install_files() {
+            Ok(()) => true,
+            Err(e) => {
+                if interactive {
+                    rfd::MessageDialog::new()
+                        .set_title("PadNook")
+                        .set_description(tr!("Installazione non riuscita:\n{0}", e))
+                        .set_level(rfd::MessageLevel::Error)
+                        .show();
+                }
+                false
+            }
+        }
+    }
+
+    /// Copies, registers and starts the installed copy.
+    pub fn install_files() -> Result<(), String> {
         let r = (|| -> Result<(), String> {
             stop_other_instances();
             let dir = install_dir();
@@ -173,20 +208,10 @@ mod imp {
             Command::new(installed_exe()).arg("--installed").current_dir(&dir).spawn().map_err(|e| e.to_string())?;
             Ok(())
         })();
-        match r {
-            Ok(()) => true,
-            Err(e) => {
-                log_error!("Install failed: {e}");
-                if interactive {
-                    rfd::MessageDialog::new()
-                        .set_title("PadNook")
-                        .set_description(tr!("Installazione non riuscita:\n{0}", e))
-                        .set_level(rfd::MessageLevel::Error)
-                        .show();
-                }
-                false
-            }
+        if let Err(e) = &r {
+            log_error!("Install failed: {e}");
         }
+        r
     }
 
     fn copy_with_retry(from: &Path, to: &Path) -> Result<(), String> {

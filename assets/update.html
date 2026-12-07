@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #0f1012; --surface: #16171a; --surface2: #1e1f23; --surface3: #27282d;
+    --border: rgba(236, 237, 240, 0.08); --text: #ecedf0; --text2: #a9abb2; --muted: #7d7f87;
+    --accent: #4a7dff; --error: #e5645c;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  main { width: 480px; padding: 32px 24px 24px; }
+
+  header { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .icon { width: 64px; height: 64px; display: block; }
+  h1 { font-size: 20px; line-height: 28px; font-weight: 500; margin-top: 16px; }
+  .current { color: var(--text2); margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+  .notes {
+    margin-top: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px 16px 16px 20px; max-height: 280px; overflow-y: auto; user-select: text;
+    scrollbar-width: thin; scrollbar-color: var(--surface3) transparent;
+  }
+  .notes .label { font-weight: 500; }
+  .notes h2, .notes h3 { font-size: 14px; line-height: 20px; font-weight: 500; margin-top: 12px; }
+  .notes h2:first-child, .notes h3:first-child { margin-top: 0; }
+  .notes .label + * { margin-top: 8px; }
+  .notes p { color: var(--text2); margin-top: 8px; }
+  .notes ul { margin-top: 4px; padding-left: 16px; color: var(--text2); }
+  .notes li { margin-top: 4px; }
+  .notes li::marker { color: var(--muted); }
+  .notes code { font: 12px/16px var(--mono); background: var(--surface2); border-radius: 4px; padding: 1px 4px; }
+  .notes strong { color: var(--text); font-weight: 500; }
+  .notes .empty { color: var(--muted); }
+  .notes a { color: var(--accent); text-decoration: none; }
+  .notes a:hover { text-decoration: underline; }
+
+  .status { margin-top: 16px; min-height: 20px; color: var(--text2); }
+  .status.error { color: var(--error); }
+  .progress { height: 4px; border-radius: 2px; background: var(--surface2); overflow: hidden; margin-top: 8px; display: none; }
+  .progress i { display: block; width: 32%; height: 100%; border-radius: 2px; background: var(--accent); animation: slide 1.2s var(--ease) infinite; }
+  .busy .progress { display: block; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(320%); } }
+
+  footer { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  footer .spacer { flex: 1; }
+  button {
+    height: 32px; border-radius: 8px; font: inherit; cursor: pointer; padding: 0 16px; white-space: nowrap;
+    background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+    transition: background-color 120ms var(--ease), transform 120ms var(--ease);
+  }
+  button:hover { background: var(--surface3); }
+  button:active { transform: scale(0.98); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.quiet { background: transparent; border-color: transparent; color: var(--text2); padding: 0 8px; }
+  button.quiet:hover { background: var(--surface2); color: var(--text); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #5b8aff; }
+  button:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="icon" id="icon" alt="">
+    <h1 id="title"></h1>
+    <p class="current" id="current"></p>
+  </header>
+  <section class="notes" id="notes"></section>
+  <div id="statusBox">
+    <div class="status" id="status"></div>
+    <div class="progress"><i></i></div>
+  </div>
+  <footer>
+    <button class="quiet" id="skip"></button>
+    <span class="spacer"></span>
+    <button id="later"></button>
+    <button class="primary" id="install"></button>
+  </footer>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function inline(s) {
+    return esc(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" data-url="$2">$1</a>');
+  }
+  // Release notes are Markdown: headings, lists, paragraphs, inline code and bold are enough.
+  function markdown(md) {
+    const out = [];
+    let list = false, para = [];
+    const flushPara = () => { if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; } };
+    const closeList = () => { if (list) { out.push('</ul>'); list = false; } };
+    for (const raw of md.replace(/\r/g, '').split('\n')) {
+      const line = raw.trimEnd();
+      let m;
+      if (!line.trim()) { flushPara(); closeList(); continue; }
+      if ((m = line.match(/^#{1,6}\s+(.*)$/))) { flushPara(); closeList(); out.push('<h3>' + inline(m[1]) + '</h3>'); continue; }
+      if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) { flushPara(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(m[1])); continue; }
+      if (list && /^\s{2,}\S/.test(raw)) { out[out.length - 1] += ' ' + inline(line.trim()); continue; }
+      closeList(); para.push(line.trim());
+    }
+    flushPara(); closeList();
+    return out.join('');
+  }
+
+  let L = {};
+  window.padnookInit = (s) => {
+    L = s;
+    $('icon').src = s.icon;
+    $('title').textContent = s.title;
+    $('current').textContent = s.current;
+    $('skip').textContent = s.skip;
+    $('later').textContent = s.later;
+    $('install').textContent = s.install;
+    const body = s.notes.trim() ? markdown(s.notes) : '<p class="empty">' + esc(s.noNotes) + '</p>';
+    $('notes').innerHTML = '<div class="label">' + esc(s.whatsNew) + '</div>' + body;
+  };
+
+  window.padnookBusy = (text) => {
+    $('statusBox').classList.add('busy');
+    $('status').className = 'status';
+    $('status').textContent = text;
+    for (const b of document.querySelectorAll('button')) b.disabled = true;
+  };
+
+  window.padnookError = (text) => {
+    $('statusBox').classList.remove('busy');
+    $('status').className = 'status error';
+    $('status').textContent = text;
+    for (const b of document.querySelectorAll('button')) b.disabled = false;
+    $('install').textContent = L.retry;
+  };
+
+  $('skip').addEventListener('click', () => send({ cmd: 'skip' }));
+  $('later').addEventListener('click', () => send({ cmd: 'later' }));
+  $('install').addEventListener('click', () => send({ cmd: 'install' }));
+  $('notes').addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-url]');
+    if (a) { e.preventDefault(); send({ cmd: 'open', url: a.dataset.url }); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') send({ cmd: 'later' }); });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Keep the window fitted to the content (notes and text length vary).
+  let lastH = 0;
+  new ResizeObserver(() => {
+    const main = document.querySelector('main');
+    const h = Math.ceil(main.getBoundingClientRect().height);
+    if (h !== lastH && L.title) { lastH = h; send({ cmd: 'size', w: main.offsetWidth, h }); }
+  }).observe(document.querySelector('main'));
+  send({ cmd: 'ready' });
+</script>
+</body>
+</html>

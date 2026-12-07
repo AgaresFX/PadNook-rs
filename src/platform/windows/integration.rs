@@ -185,11 +185,20 @@ unsafe impl Sync for SingleInstance {}
 impl SingleInstance {
     /// None if another copy is running: that copy is asked to show its window.
     pub fn acquire() -> Option<Self> {
+        Self::acquire_with(true)
+    }
+
+    /// Like acquire; with show = false the running copy is left alone (start with Windows).
+    pub fn acquire_with(show: bool) -> Option<Self> {
         let name = wide(INSTANCE_MUTEX);
         let ev = wide(SHOW_EVENT);
         unsafe {
             let m = CreateMutexW(None, true, PCWSTR(name.as_ptr())).ok()?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
+                if !show {
+                    let _ = CloseHandle(m);
+                    return None;
+                }
                 if let Ok(e) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(ev.as_ptr())) {
                     let _ = SetEvent(e);
                     let _ = CloseHandle(e);

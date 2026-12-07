@@ -191,6 +191,11 @@ pub struct SingleInstance {
 impl SingleInstance {
     /// None if another copy is running: that copy is asked to show its window.
     pub fn acquire() -> Option<Self> {
+        Self::acquire_with(true)
+    }
+
+    /// Like acquire; with show = false the running copy is left alone (start at login).
+    pub fn acquire_with(show: bool) -> Option<Self> {
         let path = socket_path();
         for _ in 0..2 {
             match UnixListener::bind(&path) {
@@ -200,7 +205,7 @@ impl SingleInstance {
                 }
                 Err(_) => {
                     if let Ok(mut s) = UnixStream::connect(&path) {
-                        let _ = s.write_all(b"show\n");
+                        let _ = s.write_all(if show { b"show\n" } else { b"none\n" });
                         return None;
                     }
                     // A socket left by a copy that crashed.

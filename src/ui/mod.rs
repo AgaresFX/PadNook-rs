@@ -3,6 +3,9 @@
 
 mod editor;
 mod info;
+#[cfg(windows)]
+pub mod install;
+mod update;
 
 use crate::app::App;
 use crate::platform;
@@ -23,6 +26,7 @@ pub enum UiEvent {
     EditorScript(String),
     EditorBrowse { id: i64, kind: String, current: String },
     InfoMessage(String),
+    UpdateMessage(String),
     InfoPaired,
     Connections(usize),
     DevicesChanged,
@@ -30,6 +34,8 @@ pub enum UiEvent {
     /// Another PadNook (installer, updater) asked this one to exit.
     Quit,
     UpdateAvailable(crate::core::updater::ReleaseInfo),
+    /// Found by "Cerca aggiornamenti": shown even when that version was skipped.
+    UpdateFound(crate::core::updater::ReleaseInfo),
     /// The new version is in place: start it and exit.
     #[allow(dead_code)]
     Restart(std::path::PathBuf, String),
@@ -109,6 +115,7 @@ struct Ui {
     menu: Option<MenuIds>,
     editor: Option<editor::Editor>,
     info: Option<info::InfoWindow>,
+    update: Option<update::UpdateWindow>,
     web_context: wry::WebContext,
     start_error: Option<String>,
 }
@@ -141,7 +148,7 @@ pub fn run(app: Arc<App>, start_error: Option<String>, show_info: bool, open_edi
         });
     }
     let web_context = wry::WebContext::new(Some(app.paths.root.join("editor-webview")));
-    let mut ui = Ui { app, tray: None, menu: None, editor: None, info: None, web_context, start_error };
+    let mut ui = Ui { app, tray: None, menu: None, editor: None, info: None, update: None, web_context, start_error };
 
     event_loop.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
@@ -170,6 +177,10 @@ pub fn run(app: Arc<App>, start_error: Option<String>, show_info: bool, open_edi
                 }
                 if ui.info.as_ref().is_some_and(|i| i.window.id() == window_id) {
                     ui.info = None;
+                }
+                // While downloading the window stays: closing it would hide the result.
+                if ui.update.as_ref().is_some_and(|u| u.window.id() == window_id && !u.busy) {
+                    ui.update = None;
                 }
             }
             _ => {}
@@ -321,8 +332,30 @@ impl Ui {
                 std::process::exit(0);
             }
             UiEvent::UpdateAvailable(info) => {
-                toast("PadNook", &tr!("È disponibile la versione {0}: aggiornala dal menu dell'icona.", info.version));
                 self.rebuild_menu();
+                if !self.is_skipped(&info.version) {
+                    self.show_update(target, info);
+                }
+            }
+            UiEvent::UpdateFound(info) => {
+                self.rebuild_menu();
+                self.show_update(target, info);
+            }
+            UiEvent::UpdateMessage(m) => {
+                let action = self.update.as_mut().map(|u| u.on_message(&m));
+                match action {
+                    Some(update::Action::Skip) => {
+                        if let Some(u) = self.update.take() {
+                            let v = u.info.version.clone();
+                            self.app.config.update_settings(|s| {
+                                s.insert("skippedUpdate".into(), serde_json::json!(v));
+                            });
+                        }
+                    }
+                    Some(update::Action::Later) => self.update = None,
+                    Some(update::Action::Install) => self.install_update(),
+                    _ => {}
+                }
             }
             UiEvent::UpToDate => {
                 rfd::MessageDialog::new()
@@ -332,6 +365,10 @@ impl Ui {
                     .show();
             }
             UiEvent::UpdateFailed(e) => {
+                if let Some(u) = self.update.as_mut().filter(|u| u.busy) {
+                    u.set_error(&e);
+                    return;
+                }
                 rfd::MessageDialog::new().set_title("PadNook").set_description(tr!("Aggiornamento non riuscito:\n{0}", e)).set_level(rfd::MessageLevel::Error).show();
             }
             UiEvent::Restart(exe, version) => {
@@ -364,12 +401,14 @@ impl Ui {
         } else if id == ids.legal.id() {
             self.show_legal();
         } else if id == ids.update.id() {
-            self.install_update();
+            if let Some(info) = self.app.updater.available() {
+                self.show_update(target, info);
+            }
         } else if id == ids.check.id() {
             let updater = self.app.updater.clone();
             crate::core::updater::spawn(async move {
                 match updater.check(true).await {
-                    Ok(Some(info)) => post(UiEvent::UpdateAvailable(info)),
+                    Ok(Some(info)) => post(UiEvent::UpdateFound(info)),
                     Ok(None) => post(UiEvent::UpToDate),
                     Err(e) => post(UiEvent::UpdateFailed(e)),
                 }
@@ -446,28 +485,34 @@ impl Ui {
         }
     }
 
+    fn is_skipped(&self, version: &str) -> bool {
+        self.app.config.setting("skippedUpdate").as_str() == Some(version)
+    }
+
+    fn show_update(&mut self, target: &EventLoopWindowTarget<UiEvent>, info: crate::core::updater::ReleaseInfo) {
+        if let Some(u) = &self.update {
+            if u.info.version == info.version || u.busy {
+                u.focus();
+                return;
+            }
+        }
+        self.update = None;
+        match update::UpdateWindow::open(target, &mut self.web_context, info) {
+            Ok(w) => self.update = Some(w),
+            Err(e) => log_error!("Update window failed: {e}"),
+        }
+    }
+
+    /// "Aggiorna ora" in the update window: installs in place (Windows) or opens the release page.
     fn install_update(&mut self) {
-        let Some(info) = self.app.updater.available() else { return };
-        let notes: String = info.notes.chars().take(1500).collect();
-        let windows_install = cfg!(windows) && crate::install::is_installed_copy();
-        let question = if windows_install {
-            tr!("Installare PadNook {0}? PadNook si riavvierà da solo.", info.version)
-        } else {
-            tr!("Aprire la pagina di PadNook {0} per scaricarla?", info.version)
-        };
-        let yes = rfd::MessageDialog::new()
-            .set_title("PadNook")
-            .set_description(format!("{question}\n\n{notes}"))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .set_level(rfd::MessageLevel::Info)
-            .show();
-        if yes != rfd::MessageDialogResult::Yes {
-            return;
-        }
-        if !windows_install {
+        let Some(u) = self.update.as_mut() else { return };
+        let info = u.info.clone();
+        if !update::installs_in_place() {
             open_url(&info.page_url);
+            self.update = None;
             return;
         }
+        u.set_busy();
         #[cfg(windows)]
         crate::core::updater::spawn(async move {
             match crate::core::updater::download_and_swap(&info).await {

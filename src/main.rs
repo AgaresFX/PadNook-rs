@@ -51,13 +51,22 @@ fn main() {
 
     // One copy per user: a second start shows the pairing window of the running one.
     // After an install or update the new copy waits for the old one to close.
+    // Started with the system: never open a window, not even the running copy's.
     let instance = if has("--restart") || has("--installed") {
         platform::SingleInstance::acquire_wait(std::time::Duration::from_secs(15))
     } else {
-        platform::SingleInstance::acquire()
+        platform::SingleInstance::acquire_with(!autostart)
     };
     let Some(instance) = instance else { return };
-    instance.on_show_request(|| ui::post(ui::UiEvent::ShowInfo));
+    // Right after the login Windows may start PadNook a second time (apps restored from the last
+    // session): that start must not open the pairing window, so it is ignored for a minute.
+    let started = std::time::Instant::now();
+    instance.on_show_request(move || {
+        if autostart && started.elapsed() < std::time::Duration::from_secs(60) {
+            return;
+        }
+        ui::post(ui::UiEvent::ShowInfo)
+    });
     instance.on_exit_request(|| ui::post(ui::UiEvent::Quit));
 
     let paths = core::paths::AppPaths::new();
