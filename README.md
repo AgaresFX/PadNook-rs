@@ -74,7 +74,7 @@ does what the Windows version of PadNook does and also runs on macOS and Linux.
 
 From the [latest release](../../releases/latest):
 
-- **Windows 10 and 11:** unzip `PadNook-rs-windows.zip`, open `PadNook.exe` and answer Yes to install it.
+- **Windows 10 and 11:** download `PadNook-Setup.exe`, open it and press Install.
   It installs for the current user in `%LOCALAPPDATA%\Programs\PadNook-rs`, with no administrator rights,
   and offers new versions from the icon menu.
 - **macOS 12 or later:** unzip `PadNook-rs-mac.zip` and move PadNook to Applications.

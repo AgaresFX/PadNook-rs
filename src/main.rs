@@ -32,6 +32,7 @@ fn main() {
     // Installation (Windows): install, uninstall, or offer to install when started from elsewhere.
     #[cfg(windows)]
     {
+        install::ensure_webview_loader();
         if has("--remove-firewall") {
             std::process::exit(platform::remove_firewall_rule());
         }
@@ -42,7 +43,9 @@ fn main() {
             std::process::exit(if install::install_now(false) { 0 } else { 1 });
         }
         if !dev && !install::is_running_installed() && !has("--restart") && !autostart {
-            match install::prompt_install(has("--setup")) {
+            // PadNook-Setup.exe is the same exe under another name: it only offers to install.
+            let setup = has("--setup") || std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase().contains("setup"))).unwrap_or(false);
+            match install::prompt_install(setup) {
                 install::Prompt::RunPortable => {}
                 _ => return,
             }

@@ -204,6 +204,9 @@ mod imp {
             let dll = src_dir.join(FILES[1]);
             if dll.is_file() {
                 copy_with_retry(&dll, &dir.join(FILES[1]))?;
+            } else if !LOADER.is_empty() {
+                // PadNook.exe (or PadNook-Setup.exe) downloaded alone: the dll comes from inside the exe.
+                std::fs::write(dir.join(FILES[1]), LOADER).map_err(|e| e.to_string())?;
             }
             register();
             log_info!("Installed to {}", dir.display());
@@ -348,7 +351,32 @@ mod imp {
         crate::platform::process_path(pid).is_some_and(|p| same_path(Path::new(&p), &installed_exe()))
     }
 
-    /// Removes the temporary copy left by PadNook-Setup.exe (once it has exited).
+    /// WebView2Loader.dll, carried inside the exe (see build.rs).
+    const LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/WebView2Loader.dll"));
+
+    /// The dll is delay-loaded: when it is not next to the exe (PadNook.exe downloaded alone), the copy
+    /// inside the exe is written to the temp folder and loaded from there before any window opens.
+    pub fn ensure_webview_loader() {
+        let beside = current_exe().with_file_name(FILES[1]);
+        if beside.is_file() || LOADER.is_empty() {
+            return;
+        }
+        let dir = std::env::temp_dir().join("PadNook-rs-runtime");
+        let path = dir.join(FILES[1]);
+        if std::fs::metadata(&path).map(|m| m.len() as usize).ok() != Some(LOADER.len()) {
+            let _ = std::fs::create_dir_all(&dir);
+            if let Err(e) = std::fs::write(&path, LOADER) {
+                log_error!("Unable to write {}: {e}", path.display());
+                return;
+            }
+        }
+        let w = wide(&path.to_string_lossy());
+        unsafe {
+            let _ = windows::Win32::System::LibraryLoader::LoadLibraryW(PCWSTR(w.as_ptr()));
+        }
+    }
+
+    /// Removes what the 2.1.0 setup left in the temp folder (once it has exited).
     pub fn cleanup_setup_files() {
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_secs(10));
