@@ -32,7 +32,7 @@ pub fn backend() -> AResult<Backend> {
     if uinput::available() {
         return Ok(Backend::Uinput);
     }
-    Err(tr!("Tasti e mouse non disponibili: installa PadNook dal pacchetto .deb o consenti l'accesso a /dev/uinput"))
+    Err(tr!("Tasti e mouse non disponibili: installa PadNook dal pacchetto .deb o .rpm o consenti l'accesso a /dev/uinput"))
 }
 
 fn key(b: Backend, code: u16, down: bool) -> AResult<()> {

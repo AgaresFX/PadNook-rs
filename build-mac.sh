@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds PadNook (Rust edition) for macOS 12+: a universal PadNook-rs.app (Apple Silicon + Intel),
-# ad-hoc signed, zipped in dist/. Run it on a Mac with Xcode Command Line Tools and rustup.
-# Usage: ./build-mac.sh            -> dist/PadNook-rs-mac.zip
+# ad-hoc signed, packed in a disk image to drag into Applications. Run it on a Mac with Xcode
+# Command Line Tools and rustup.
+# Usage: ./build-mac.sh            -> dist/PadNook-rs-mac.dmg
 #        ./build-mac.sh --native   -> only this Mac's architecture (faster)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -63,8 +64,12 @@ PLIST
 # Ad-hoc signature: enough to run locally (right click → Open the first time).
 codesign --force --deep --sign - "$app"
 
-# ditto keeps the exec bits and the signature (a plain zip from Windows would lose them).
-zip="dist/PadNook-rs-mac.zip"
-rm -f "$zip"
-ditto -c -k --keepParent "$app" "$zip"
-echo "OK -> $zip"
+# Disk image: the app next to a link to Applications, so installing is one drag.
+stage="$(mktemp -d)/PadNook"
+mkdir -p "$stage"
+ditto "$app" "$stage/PadNook-rs.app"
+ln -s /Applications "$stage/Applications"
+dmg="dist/PadNook-rs-mac.dmg"
+rm -f "$dmg"
+hdiutil create -volname "PadNook" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+echo "OK -> $dmg"

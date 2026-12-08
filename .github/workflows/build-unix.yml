@@ -9,8 +9,12 @@ permissions:
   contents: write
 
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
+  deb:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -22,13 +26,41 @@ jobs:
         run: RUSTUP_TOOLCHAIN=stable cargo test --release
       - uses: actions/upload-artifact@v5
         with:
-          name: padnook-rs-linux
+          name: padnook-rs-deb-${{ matrix.runner }}
           path: dist/*.deb
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.ref_name }}" dist/*.deb --clobber --repo "${{ github.repository }}"
+
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    # Built on Fedora 43: the package runs on it and on every newer Fedora.
+    container: fedora:43
+    steps:
+      - name: Tools for checkout and upload
+        run: dnf install -y git gh
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build .rpm
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          chmod +x build-linux.sh
+          ./build-linux.sh --deps
+      - uses: actions/upload-artifact@v5
+        with:
+          name: padnook-rs-rpm-${{ matrix.runner }}
+          path: dist/*.rpm
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" dist/*.rpm --clobber --repo "${{ github.repository }}"
 
   macos:
     runs-on: macos-latest
@@ -46,9 +78,9 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: padnook-rs-mac
-          path: dist/PadNook-rs-mac.zip
+          path: dist/PadNook-rs-mac.dmg
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" dist/PadNook-rs-mac.zip --clobber --repo "${{ github.repository }}"
+        run: gh release upload "${{ github.ref_name }}" dist/PadNook-rs-mac.dmg --clobber --repo "${{ github.repository }}"

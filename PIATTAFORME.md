@@ -20,7 +20,7 @@
 
 1. Serve il permesso **Accessibilità** (Impostazioni di Sistema → Privacy e sicurezza): PadNook lo chiede al primo avvio.
 2. Con l'estensione PadNook per GNOME Shell, che l'app installa da sola: si attiva dopo essere usciti e rientrati nella sessione.
-3. Tramite `/dev/uinput`: il pacchetto .deb aggiunge il permesso.
+3. Tramite `/dev/uinput`: il pacchetto .deb o .rpm aggiunge il permesso.
 4. Serve il permesso **Registrazione schermo**.
 
 ## Compilare
@@ -28,9 +28,11 @@
 Dal PC Windows si può solo verificare che il codice compili; gli eseguibili si creano sul sistema di destinazione
 (o con la GitHub Action in `.github/workflows/build-unix.yml`).
 
-- **Mac:** `bash build-mac.sh` → `dist/PadNook-rs-mac.zip` (app universale Apple Silicon + Intel, firma ad-hoc).
-- **Linux (Ubuntu 24.04+):** `bash build-linux.sh --deps` la prima volta, poi `bash build-linux.sh` → `dist/padnook-rs_<versione>_<arch>.deb`.
-  Si installa con `sudo apt install ./dist/padnook-rs_*.deb`.
+- **Mac:** `bash build-mac.sh` → `dist/PadNook-rs-mac.dmg` (app universale Apple Silicon + Intel, firma ad-hoc, da trascinare in Applicazioni).
+- **Linux:** `bash build-linux.sh --deps` la prima volta, poi `bash build-linux.sh`. Su Debian, Ubuntu 24.04+ e Mint crea
+  `dist/padnook-rs_<versione>_<arch>.deb` (`sudo apt install ./dist/padnook-rs_*.deb`), su Fedora 43+
+  `dist/padnook-rs-<versione>-1.<arch>.rpm` (`sudo dnf install ./dist/padnook-rs-*.rpm`).
+  La GitHub Action crea entrambi per x86_64 e ARM.
 
 Gli script usano la toolchain `stable` del sistema (`RUSTUP_TOOLCHAIN=stable`): `rust-toolchain.toml` resta quella Windows (gnullvm).
 

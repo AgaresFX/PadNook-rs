@@ -34,7 +34,7 @@ pub fn startup_checks() -> Vec<(String, String)> {
     if !gnome::is_gnome() && !x11::is_x11() && !uinput::available() {
         notes.push((
             crate::tr!("PadNook: tasti e mouse non disponibili"),
-            crate::tr!("Su questo desktop PadNook usa /dev/uinput: installalo dal pacchetto .deb, che aggiunge il permesso necessario."),
+            crate::tr!("Su questo desktop PadNook usa /dev/uinput: installalo dal pacchetto .deb o .rpm, che aggiunge il permesso necessario."),
         ));
     }
     notes

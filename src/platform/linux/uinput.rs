@@ -117,7 +117,7 @@ fn with(f: impl FnOnce(&mut Device) -> Result<(), String>) -> AResult<()> {
             Ok(d) => *g = Some(d),
             Err(e) => {
                 crate::log_error!("uinput: {e}");
-                return Err(tr!("Tasti e mouse non disponibili: installa PadNook dal pacchetto .deb o consenti l'accesso a /dev/uinput"));
+                return Err(tr!("Tasti e mouse non disponibili: installa PadNook dal pacchetto .deb o .rpm o consenti l'accesso a /dev/uinput"));
             }
         }
     }

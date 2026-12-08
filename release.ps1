@@ -3,7 +3,7 @@
   Publishes a new PadNook (Rust) version on GitHub: sets the version, builds the Windows exe, writes
   SHA256SUMS and creates the release with PadNook-Setup.exe (the download for new users), and PadNook.exe, WebView2Loader.dll and SHA256SUMS for the updater.
   Installed copies then offer the update. Pushing the tag also starts the macOS/Linux workflow, which
-  attaches PadNook-rs-mac.zip and the .deb to the same release.
+  attaches PadNook-rs-mac.dmg and the .deb and .rpm packages (x86_64 and ARM) to the same release.
 .EXAMPLE
   .\release.ps1 -Version 2.0.1 -NotesFile note.md
 #>
